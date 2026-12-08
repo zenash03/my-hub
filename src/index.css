@@ -27,3 +27,5 @@ input, select { font: inherit; padding: 8px 10px; border: 1px solid #ccd; border
 .tool-frame { flex: 1; min-height: 75vh; width: 100%; border: 0; border-radius: 10px; background: #fff; }
 .settings-page input { width: 100%; max-width: 360px; }
 .hint { color: #555; font-size: .9rem; }
+.tool-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.original-link { margin-left: auto; }

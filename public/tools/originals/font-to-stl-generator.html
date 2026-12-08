@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Font to STL Generator</title>
+<style>
+:root{--bg:#161b1a;--pn:#1e2524;--ln:#33403e;--tx:#e6ece9;--mu:#92a39e;--ac:#e9c441;--bad:#ff7b6b;--ok:#7fd6a0}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:14px/1.4 "Segoe UI",system-ui,sans-serif;display:grid;grid-template-columns:330px 1fr;grid-template-rows:1fr auto}
+aside{grid-row:1/3;background:var(--pn);border-right:1px solid var(--ln);overflow:auto;padding:14px}
+h1{font:600 17px Georgia,serif;margin:0 0 12px}
+details{border-top:1px solid var(--ln);padding:8px 0}summary{cursor:pointer;font-weight:600;padding:2px 0}
+label{display:block;color:var(--mu);font-size:12px;margin:8px 0 2px}
+input,select,textarea,button{font:inherit;color:var(--tx);background:#111716;border:1px solid var(--ln);border-radius:5px;padding:6px 8px;width:100%}
+input[type=checkbox]{width:auto;margin-right:6px}.chk{display:flex;align-items:center;color:var(--tx);font-size:13px;margin:5px 0}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button{cursor:pointer;width:auto}button:hover{border-color:var(--ac)}
+button.pri{background:var(--ac);color:#1a1600;font-weight:700;border:0;padding:10px 18px}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+main{display:grid;grid-template-rows:auto 1fr;min-height:0;min-width:0}
+#fp{padding:10px 14px;border-bottom:1px solid var(--ln);display:flex;gap:14px;align-items:center;min-height:70px}
+#fp svg{height:50px;flex:1;min-width:0;fill:var(--tx)}#fn{color:var(--mu);white-space:nowrap}
+#ws{display:grid;grid-template-columns:1fr 1fr;min-height:0}
+#left{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--ln)}
+#tabs{display:flex;gap:4px;padding:8px;flex-wrap:wrap}#tabs button.on{background:var(--ac);color:#1a1600;border-color:var(--ac)}
+#grid{overflow:auto;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;align-content:start}
+.t{padding:4px;text-align:center;font-size:11px;color:var(--mu);height:74px;overflow:hidden}.t svg{height:44px;width:100%;fill:var(--tx)}
+.t.on{border-color:var(--ac)}.t.miss{opacity:.3}.t.over{border-color:var(--bad)}.t.w{grid-column:span 2;height:auto;color:var(--tx);padding:8px;word-break:break-all}
+#pv{position:relative;min-height:0;display:flex;flex-direction:column}
+#cv{flex:1;min-height:0;width:100%;display:block}
+#bar{display:flex;gap:8px;padding:8px;align-items:center;border-bottom:1px solid var(--ln);flex-wrap:wrap}#info{color:var(--mu);font-size:12px;flex:1}
+footer{grid-column:2;border-top:1px solid var(--ln);background:var(--pn);padding:10px 14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+#prog{flex:1;min-width:160px}#bar2{height:8px;background:#111716;border-radius:4px;overflow:hidden}#bar2 i{display:block;height:100%;width:0;background:var(--ac)}
+#msg{font-size:12px;color:var(--mu);max-height:64px;overflow:auto;margin-top:4px;white-space:pre-line}.bad{color:var(--bad)}.ok{color:var(--ok)}
+@media(max-width:900px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;height:auto}aside{grid-row:auto;max-height:50vh}footer{grid-column:1}#ws{grid-template-columns:1fr}#cv{height:340px;flex:none}}
+</style></head><body>
+<aside>
+<h1>Font to STL Generator</h1>
+<details open><summary>Font</summary>
+<label>Font file (TTF, OTF, WOFF)</label><input type="file" id="ff" accept=".ttf,.otf,.woff">
+<div style="margin-top:6px"><button id="sample">Load sample font</button></div>
+<div class="chk" style="color:var(--mu);font-size:12px">WOFF2 isn't supported by the parser; convert it to TTF/WOFF first.</div></details>
+<details open><summary>Size (mm)</summary>
+<label>Scale preset</label><select id="pre"><option value="">Custom</option><option value="6,6,0.8">1:64</option><option value="9,9,1">1:43</option><option value="16,16,1.5">1:24</option><option value="21,21,2">1:18</option><option value="32,32,2.5">1:12</option></select>
+<div class="row"><div><label>Width</label><input id="W" type="number" value="6" step="0.1" min="0.5"></div><div><label>Height</label><input id="H" type="number" value="6" step="0.1" min="0.5"></div><div><label>Thickness</label><input id="T" type="number" value="0.8" step="0.1" min="0.2"></div></div>
+<div class="chk"><input type="checkbox" id="keep" checked><span>Keep font proportions (width is a maximum)</span></div>
+<label>Height means capital-letter height. Font scaling (%)</label><input id="sc" type="number" value="100" min="10" max="500"></div></details>
+<details><summary>Geometry</summary>
+<div class="row2"><div><label>Base plate (mm, 0 = none)</label><input id="base" type="number" value="0" step="0.1" min="0"></div><div><label>Base margin (mm)</label><input id="bm" type="number" value="0.6" step="0.1" min="0"></div></div>
+<div class="row2"><div><label>Bevel (mm)</label><input id="bev" type="number" value="0" step="0.05" min="0"></div><div><label>Curve detail</label><input id="seg" type="number" value="8" min="2" max="24"></div></div>
+<label>Outline method</label><select id="eng"><option value="direct">Direct outlines (cleaned)</option><option value="svg">Font → SVG → extrude</option></select>
+<label>Printer limit per axis (mm)</label><input id="lim" type="number" value="240"></details>
+<details open><summary>Characters</summary>
+<div class="chk"><input type="checkbox" id="c_cap" checked>Capital letters (A–Z)</div><div class="chk"><input type="checkbox" id="c_low" checked>Small letters (a–z)</div>
+<div class="chk"><input type="checkbox" id="c_num" checked>Numbers (0–9)</div><div class="chk"><input type="checkbox" id="c_sym" checked>Symbols</div><div class="chk"><input type="checkbox" id="c_word" checked>Word wrap / text</div></details>
+<details open><summary>Word wrap</summary>
+<label>Text (blank line = new paragraph)</label><textarea id="txt" rows="3">HELLO WORLD</textarea>
+<label>Export</label><select id="wm"><option value="both">Each word + full layout</option><option value="words">Each word only</option><option value="layout">Full layout only</option></select>
+<div class="row"><div><label>Letter gap</label><input id="cs" type="number" value="0.2" step="0.1"></div><div><label>Word gap</label><input id="ws2" type="number" value="0" step="0.1"></div><div><label>Line gap</label><input id="ls" type="number" value="0" step="0.1"></div></div>
+<label>Wrap width (mm, capped by printer limit)</label><input id="ml" type="number" value="120"></details>
+</aside>
+<main>
+<div id="fp"><span id="fn">No font loaded</span><svg id="fsv" viewBox="0 0 10 10" preserveAspectRatio="xMinYMid meet"></svg></div>
+<div id="ws"><div id="left"><div id="tabs"></div><div id="grid"></div></div>
+<div id="pv"><div id="bar"><span id="info">Load a font to begin.</span><button id="all">Show all</button><button id="dl">Download STL</button></div><canvas id="cv"></canvas></div></div>
+</main>
+<footer><div id="sum">0 files</div><div id="prog"><div id="bar2"><i></i></div><div id="msg"></div></div><button class="pri" id="gen" disabled>Generate All &amp; Download ZIP</button></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/SVGLoader.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/opentype.js/1.3.4/opentype.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const SYM={'@':'At','#':'Hash','$':'Dollar','%':'Percent','&':'Ampersand','*':'Asterisk','+':'Plus','-':'Minus','=':'Equals','/':'Slash','\\':'Backslash','!':'Exclamation','?':'Question','.':'Period',',':'Comma',':':'Colon',';':'Semicolon','(':'ParenLeft',')':'ParenRight','[':'BracketLeft',']':'BracketRight','{':'BraceLeft','}':'BraceRight','<':'Less','>':'Greater','_':'Underscore','"':'Quote',"'":'Apostrophe','`':'Backtick','~':'Tilde','^':'Caret','|':'Pipe'};
+const rng=(a,n)=>[...Array(n)].map((_,i)=>String.fromCharCode(a.charCodeAt(0)+i));
+const CATS={cap:['01_Capital_Letters','Capitals',rng('A',26)],low:['02_Small_Letters','Small',rng('a',26)],num:['03_Numbers','Numbers',rng('0',10)],sym:['04_Symbols','Symbols',Object.keys(SYM)],word:['05_Word_Wrap','Words',[]]};
+let font=null,fontName='',tab='cap',sel=null,showAll=false,mc=new Map();
+const S=()=>({W:+$('W').value,H:+$('H').value,T:+$('T').value,keep:$('keep').checked,sc:+$('sc').value/100,base:+$('base').value,bm:+$('bm').value,bev:+$('bev').value,seg:+$('seg').value,lim:+$('lim').value,cs:+$('cs').value,ws:+$('ws2').value,ls:+$('ls').value,ml:+$('ml').value});
+const pad=n=>String(n).padStart(2,'0'),safe=w=>(w.replace(/[^A-Za-z0-9]+/g,'_').slice(0,24).replace(/^_|_$/g,''))||'text';
+
+/* ---------- geometry ---------- */
+function ref(){const b=font.charToGlyph('H').getBoundingBox();return{h:b.y2-b.y1||font.unitsPerEm*.7,w:b.x2-b.x1||font.unitsPerEm*.7}}
+function K(s){const r=ref(),sy=s.H*s.sc/r.h;return{sx:s.keep?sy:s.W*s.sc/r.w,sy}}
+function contours(path,n){const out=[];let c=[],x0=0,y0=0;
+ for(const m of path.commands){
+  if(m.type=='M'){if(c.length)out.push(c);c=[[m.x,m.y]];x0=m.x;y0=m.y}
+  else if(m.type=='L'){c.push([m.x,m.y]);x0=m.x;y0=m.y}
+  else if(m.type=='Q'){for(let i=1;i<=n;i++){const t=i/n,u=1-t;c.push([u*u*x0+2*u*t*m.x1+t*t*m.x,u*u*y0+2*u*t*m.y1+t*t*m.y])}x0=m.x;y0=m.y}
+  else if(m.type=='C'){for(let i=1;i<=n;i++){const t=i/n,u=1-t;c.push([u*u*u*x0+3*u*u*t*m.x1+3*u*t*t*m.x2+t*t*t*m.x,u*u*u*y0+3*u*u*t*m.y1+3*u*t*t*m.y2+t*t*t*m.y])}x0=m.x;y0=m.y}
+  else if(m.type=='Z'){if(c.length)out.push(c);c=[]}}
+ if(c.length)out.push(c);return out}
+const clean=c=>{const o=[];for(const p of c){const l=o[o.length-1];if(!l||Math.hypot(p[0]-l[0],p[1]-l[1])>2e-3)o.push(p)}
+ if(o.length>1&&Math.hypot(o[0][0]-o.at(-1)[0],o[0][1]-o.at(-1)[1])<2e-3)o.pop();return o};
+const area=p=>{let a=0;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];a+=p[i][0]*q[1]-q[0]*p[i][1]}return a/2};
+const inside=(pt,poly)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>pt[1])!==(b[1]>pt[1])&&pt[0]<(b[0]-a[0])*(pt[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+const V=p=>p.map(q=>new THREE.Vector2(q[0],q[1]));
+function glyphSVG(g,sx,sy,ox,oy){const f=(x,y)=>(ox+x*sx).toFixed(4)+' '+(oy-y*sy).toFixed(4);let d='';
+ for(const m of g.getPath(0,0,font.unitsPerEm).commands)d+=m.type=='Z'?'Z':m.type+(m.type=='M'||m.type=='L'?f(m.x,m.y):m.type=='Q'?f(m.x1,m.y1)+' '+f(m.x,m.y):f(m.x1,m.y1)+' '+f(m.x2,m.y2)+' '+f(m.x,m.y));return d}
+function glyphShapes(g,sx,sy,ox,oy,n){if($('eng').value=='direct')return glyphShapesDirect(g,sx,sy,ox,oy,n);
+ const r=new THREE.SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${glyphSVG(g,sx,sy,ox,oy)}"/></svg>`);
+ return r.paths.flatMap(p=>THREE.SVGLoader.createShapes(p))}
+function glyphShapesDirect(g,sx,sy,ox,oy,n){
+ const cs=contours(g.getPath(0,0,font.unitsPerEm),n).map(c=>clean(c.map(p=>[ox+p[0]*sx,oy-p[1]*sy]))).filter(c=>c.length>2);
+ if(!cs.length)return[];
+ const ar=cs.map(area),big=ar.reduce((m,a)=>Math.abs(a)>Math.abs(m)?a:m,0),sh=[],holes=[];
+ cs.forEach((c,i)=>(ar[i]*big>0?sh.push({o:c,h:[]}):holes.push(c)));
+ holes.forEach(h=>{let b=null;for(const s of sh)if(inside(h[0],s.o)&&(!b||Math.abs(area(s.o))<Math.abs(area(b.o))))b=s;if(b)b.h.push(h)});
+ return sh.map(s=>{const x=new THREE.Shape(V(s.o));s.h.forEach(h=>x.holes.push(new THREE.Path(V(h))));return x})}
+function ext(shapes,t,b,cs=8){
+ const o=b>0?{curveSegments:cs,depth:t-2*b,bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelOffset:-b,bevelSegments:2}:{curveSegments:cs,depth:t,bevelEnabled:false};
+ const g=new THREE.ExtrudeGeometry(shapes,o);if(b>0)g.translate(0,0,b);return g}
+function bbox(pos){const a=[1e9,1e9,1e9],z=[-1e9,-1e9,-1e9];for(let i=0;i<pos.length;i+=3)for(let k=0;k<3;k++){a[k]=Math.min(a[k],pos[i+k]);z[k]=Math.max(z[k],pos[i+k])}return{min:a,size:z.map((v,k)=>v-a[k])}}
+function finish(shapes,s){
+ const b=Math.min(s.bev,s.T/3);let g=ext(shapes,s.T,b,s.seg);g.computeBoundingBox();const bb=g.boundingBox;
+ g.translate(-bb.min.x,-bb.min.y,0);const w=bb.max.x-bb.min.x,h=bb.max.y-bb.min.y;let pos=g.attributes.position.array;
+ if(s.base>0){const m=s.bm,r=new THREE.Shape(V([[0,0],[w+2*m,0],[w+2*m,h+2*m],[0,h+2*m]]));const bg=ext([r],s.base,0);
+  g.translate(m,m,s.base-0.01);const p2=g.attributes.position.array,p1=bg.attributes.position.array;pos=new Float32Array(p1.length+p2.length);pos.set(p1);pos.set(p2,p1.length)}
+ const wn=s.base>0?null:watertight(pos);return{pos,size:bbox(pos).size,wt:wn===null?null:wn===0,wn}}
+function watertight(pos){const q=i=>pos[i]+','+pos[i+1]+','+pos[i+2],E=new Map();
+ for(let i=0;i<pos.length;i+=9){const k=[q(i),q(i+3),q(i+6)];
+  for(let j=0;j<3;j++){const a=k[j],b=k[(j+1)%3];if(a==b)continue;const e=a<b?a+'|'+b:b+'|'+a;E.set(e,(E.get(e)||0)+1)}}
+ let bad=0;for(const v of E.values())if(v%2)bad++;return bad}
+function stl(pos){const n=pos.length/9,dv=new DataView(new ArrayBuffer(84+n*50));dv.setUint32(80,n,true);let o=84;
+ for(let i=0;i<pos.length;i+=9){const u=[pos[i+3]-pos[i],pos[i+4]-pos[i+1],pos[i+5]-pos[i+2]],v=[pos[i+6]-pos[i],pos[i+7]-pos[i+1],pos[i+8]-pos[i+2]];
+  let nx=u[1]*v[2]-u[2]*v[1],ny=u[2]*v[0]-u[0]*v[2],nz=u[0]*v[1]-u[1]*v[0];const l=Math.hypot(nx,ny,nz)||1;
+  [nx/l,ny/l,nz/l,...pos.slice(i,i+9)].forEach((x,k)=>dv.setFloat32(o+k*4,x,true));o+=50}
+ return dv.buffer}
+
+/* ---------- models ---------- */
+function letterModel(ch,s){const g=font.charToGlyph(ch),b=g.getBoundingBox(),r=ref();let sy=s.H*s.sc/r.h,sx=sy;
+ if(s.keep){const gw=b.x2-b.x1;if(gw>0)sx=sy=Math.min(sy,s.W*s.sc/gw)}else sx=s.W*s.sc/r.w;
+ const sh=glyphShapes(g,sx,sy,0,0,s.seg);return sh.length?finish(sh,s):null}
+function measure(w,s){const k=K(s),gl=font.stringToGlyphs(w),ch=[];let x=0;
+ gl.forEach((g,i)=>{ch.push({g,x});x+=g.advanceWidth*k.sx+s.cs;if(gl[i+1])x+=font.getKerningValue(g,gl[i+1])*k.sx});return{ch,w:x-s.cs}}
+const pitch=s=>s.H*s.sc*1.5+s.ls;
+function wrapLines(text,s){const k=K(s),W=Math.min(s.ml,s.lim),sp=font.charToGlyph(' ').advanceWidth*k.sx+s.ws,lines=[];
+ for(const para of text.split('\n')){let line=[],x=0;
+  for(const w of para.split(/\s+/).filter(Boolean)){const m=measure(w,s),pcs=[];
+   if(m.w>W){let a=0;for(let i=1;i<=m.ch.length;i++){const e=i<m.ch.length?m.ch[i].x:m.w;if(e-m.ch[a].x>W&&i-1>a){pcs.push([a,i-1]);a=i-1}}pcs.push([a,m.ch.length])}else pcs.push([0,m.ch.length]);
+   for(const [a,b] of pcs){const x0=m.ch[a].x,e=b<m.ch.length?m.ch[b].x-s.cs:m.w,pw=e-x0,px=line.length?x+sp:0;
+    if(line.length&&px+pw>W){lines.push(line);line=[];x=0}
+    const xx=line.length?x+sp:0;line.push({x:xx,ch:m.ch.slice(a,b).map(c=>({g:c.g,x:c.x-x0}))});x=xx+pw}}
+  lines.push(line)}
+ return lines}
+function linesModel(lines,s){const k=K(s),sh=[];
+ lines.forEach((ln,li)=>ln.forEach(w=>w.ch.forEach(c=>sh.push(...glyphShapes(c.g,k.sx,k.sy,w.x+c.x,-li*pitch(s),s.seg)))));
+ return sh.length?finish(sh,s):null}
+function items(cat){const s=S();
+ if(cat!='word')return CATS[cat][2].map(ch=>({ch,file:(cat=='sym'?SYM[ch]:ch)+'.stl',label:cat=='sym'?SYM[ch]:ch,miss:font.charToGlyph(ch).index===0,build:()=>letterModel(ch,s)}));
+ const out=[],mode=$('wm').value,txt=$('txt').value;
+ if(mode!='layout')txt.split(/\s+/).filter(Boolean).forEach((w,i)=>out.push({file:`Word_${pad(i+1)}_${safe(w)}.stl`,label:w,word:1,build:()=>linesModel([[{x:0,ch:measure(w,s).ch}]],s)}));
+ if(mode!='words'){const L=wrapLines(txt,s),per=Math.max(1,Math.floor((s.lim-2*(s.base?s.bm:0))/pitch(s))),n=Math.ceil(L.length/per)||0;
+  for(let i=0;i<n;i++)out.push({file:`Layout_Part_${pad(i+1)}_of_${pad(n)}.stl`,label:`Layout ${i+1}/${n}`,word:1,build:()=>linesModel(L.slice(i*per,(i+1)*per),s)})}
+ return out}
+const model=(it)=>{const k=tab+it.file;if(!mc.has(k))mc.set(k,it.build());return mc.get(k)};
+function over(it){if(it.word||it.miss)return false;const s=S(),g=font.charToGlyph(it.ch),b=g.getBoundingBox(),r=ref(),sy=s.H*s.sc/r.h;
+ let sx=s.keep?sy:s.W*s.sc/r.w,y=sy;if(s.keep){const gw=b.x2-b.x1;if(gw>0)sx=y=Math.min(sy,s.W*s.sc/gw)}
+ const m=s.base?2*s.bm:0;return Math.max((b.x2-b.x1)*sx,(b.y2-b.y1)*y)+m>s.lim||s.T+s.base>s.lim}
+
+/* ---------- preview ---------- */
+const cv=$('cv'),ren=new THREE.WebGLRenderer({canvas:cv,antialias:true}),scene=new THREE.Scene(),grp=new THREE.Group();
+scene.add(grp,new THREE.AmbientLight(0xffffff,.55));const dl=new THREE.DirectionalLight(0xffffff,.9);dl.position.set(40,-60,100);scene.add(dl);
+scene.background=new THREE.Color(0x111716);const cam=new THREE.PerspectiveCamera(40,1,.1,5000);cam.up.set(0,0,1);
+const ctl=new THREE.OrbitControls(cam,cv);ctl.enableDamping=true;
+function resize(){const r=cv.getBoundingClientRect();ren.setSize(r.width,r.height,false);cam.aspect=r.width/Math.max(1,r.height);cam.updateProjectionMatrix()}
+addEventListener('resize',resize);(function loop(){requestAnimationFrame(loop);ctl.update();ren.render(scene,cam)})();
+function mesh(m,bad){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(m.pos,3));g.computeVertexNormals();
+ return new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:bad?0xff7b6b:0xe9c441,roughness:.6}))}
+function show(list){grp.clear();const lim=S().lim,ms=list.filter(Boolean);if(!ms.length){$('info').textContent='Nothing to preview (glyph missing or empty).';return}
+ const cols=Math.ceil(Math.sqrt(ms.length)),cell=Math.max(...ms.map(m=>Math.max(m.size[0],m.size[1])))*1.25+1;
+ ms.forEach((m,i)=>{const o=mesh(m,m.size.some(v=>v>lim));if(ms.length>1)o.position.set((i%cols)*cell,-Math.floor(i/cols)*cell,0);grp.add(o)});
+ resize();const b=new THREE.Box3().setFromObject(grp),c=b.getCenter(new THREE.Vector3()),d=b.getSize(new THREE.Vector3()).length();
+ ctl.target.copy(c);cam.position.set(c.x,c.y-d*.7,c.z+d*.9);cam.near=d/200;cam.far=d*50;cam.updateProjectionMatrix();
+ if(ms.length==1){const m=ms[0];$('info').innerHTML=`${m.size.map(v=>v.toFixed(2)).join(' × ')} mm &nbsp;`+(m.size.some(v=>v>lim)?`<span class="bad">exceeds ${lim} mm printer limit</span>`:m.wt===true?'<span class="ok">watertight</span>':m.wt===false?`<span class="bad">mesh check: ${m.wn} open edges</span>`:'<span>base plate: union in slicer</span>')}
+ else $('info').textContent=`${ms.length} models shown, spacing is for preview only`}
+
+/* ---------- UI ---------- */
+function drawTabs(){$('tabs').innerHTML='';for(const k in CATS){const b=document.createElement('button');b.textContent=CATS[k][1];b.className=k==tab?'on':'';b.onclick=()=>{tab=k;sel=null;drawTabs();drawGrid();preview()};$('tabs').append(b)}}
+function drawGrid(){const g=$('grid');g.innerHTML='';if(!font)return;const its=items(tab);if(!sel||!its.find(i=>i.file==sel))sel=its[0]?.file;
+ its.forEach(it=>{const b=document.createElement('button');b.className='t'+(it.file==sel?' on':'')+(it.miss?' miss':'')+(over(it)?' over':'')+(it.word?' w':'');
+  if(it.word)b.textContent=it.label;else{const d=font.charToGlyph(it.ch).getPath(0,0,40).toPathData(2);b.innerHTML=`<svg viewBox="-4 -34 48 46"><path d="${d}"/></svg>${it.label.length>6?it.label.slice(0,6)+'…':it.label}`}
+  b.title=it.file+(it.miss?' (glyph missing in this font)':'');b.onclick=()=>{sel=it.file;showAll=false;drawGrid();preview()};g.append(b)})}
+function preview(){if(!font)return;const its=items(tab);try{show(showAll?its.filter(i=>!i.miss).map(model):[model(its.find(i=>i.file==sel)||its[0])])}catch(e){$('info').innerHTML=`<span class="bad">${e.message}</span>`}}
+function summary(){if(!font)return;let files=0,chars=0,warn=0;for(const k in CATS)if($('c_'+k).checked){const its=items(k).filter(i=>!i.miss);files+=its.length;if(k!='word')chars+=its.length;warn+=its.filter(over).length}
+ const s=S();$('sum').innerHTML=`${chars} characters selected<br>${files} STL files &middot; ${s.W}×${s.H}×${s.T} mm`+(warn?`<br><span class="bad">${warn} exceed ${s.lim} mm</span>`:'');$('gen').disabled=!files}
+let tm;function changed(){clearTimeout(tm);tm=setTimeout(()=>{mc.clear();if(font){drawGrid();preview();summary()}},200)}
+document.querySelectorAll('aside input,aside select,aside textarea').forEach(e=>{if(e.type!='file')e.addEventListener('input',changed)});
+['W','H','T'].forEach(i=>$(i).addEventListener('input',()=>$('pre').value=''));
+$('pre').onchange=e=>{if(e.target.value){const[w,h,t]=e.target.value.split(',');$('W').value=w;$('H').value=h;$('T').value=t;changed()}};
+$('all').onclick=()=>{showAll=!showAll;preview()};
+$('dl').onclick=()=>{const it=items(tab).find(i=>i.file==sel),m=it&&model(it);if(m)save(new Blob([stl(m.pos)]),it.file)};
+function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function setFont(buf,name){try{font=opentype.parse(buf)}catch(e){$('msg').innerHTML=`<span class="bad">Couldn't read this font: ${e.message}. Try a TTF, OTF or WOFF file.</span>`;return}
+ const n=font.names;fontName=((n.fullName||n.fontFamily||{}).en||name).replace(/\.\w+$/,'');$('fn').textContent=fontName;
+ const p=font.getPath('Aa Bb 123 @&?',0,40,40),b=p.getBoundingBox();$('fsv').setAttribute('viewBox',`${b.x1-4} ${b.y1-4} ${b.x2-b.x1+8} ${b.y2-b.y1+8}`);$('fsv').innerHTML=`<path d="${p.toPathData(2)}"/>`;
+ mc.clear();sel=null;drawTabs();drawGrid();preview();summary();$('msg').textContent=''}
+$('ff').onchange=async e=>{const f=e.target.files[0];if(f)setFont(await f.arrayBuffer(),f.name)};
+$('sample').onclick=async()=>{try{const r=await fetch('https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.0.8/files/roboto-latin-700-normal.woff');setFont(await r.arrayBuffer(),'Roboto Bold')}catch(e){$('msg').innerHTML='<span class="bad">Sample font needs an internet connection. Upload a font file instead.</span>'}};
+
+/* ---------- batch export ---------- */
+$('gen').onclick=async()=>{if(!font)return;const btn=$('gen'),s=S(),zip=new JSZip(),jobs=[],log=[],bad=[];btn.disabled=true;
+ for(const k in CATS)if($('c_'+k).checked)items(k).forEach(it=>it.miss?log.push(`Skipped ${it.label}: glyph missing in font`):jobs.push([k,it]));
+ let done=0,nw=0;const bar=$('bar2').firstElementChild;
+ for(const [k,it] of jobs){try{const m=it.build();if(!m){log.push(`Skipped ${it.file}: empty geometry`)}else{
+   zip.folder(CATS[k][0]).file(it.file,stl(m.pos));
+   if(m.size.some(v=>v>s.lim))bad.push(`${it.file} is ${m.size.map(v=>v.toFixed(1)).join('×')} mm, over the ${s.lim} mm limit`);
+   if(m.wt===false){nw++;log.push(`${it.file}: open edges detected`)}}}
+  catch(e){log.push(`Error in ${it.file}: ${e.message}`)}
+  bar.style.width=(++done/jobs.length*90)+'%';$('msg').textContent=`Generating ${done}/${jobs.length}…`;if(done%3==0)await new Promise(r=>setTimeout(r))}
+ const rep=`Font: ${fontName}\nSize: ${s.W}x${s.H}x${s.T} mm (keep proportions: ${s.keep}), scale ${s.sc*100}%\nBase: ${s.base} mm, bevel: ${s.bev} mm\nPrinter limit: ${s.lim} mm\nFiles: ${done}\n\nWarnings:\n${[...bad,...log].join('\n')||'none'}\n`;
+ zip.file('_report.txt',rep);
+ const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'},m=>bar.style.width=(90+m.percent/10)+'%');
+ save(blob,`${safe(fontName)}_${s.W}x${s.H}x${s.T}mm.zip`);
+ $('msg').innerHTML=`<span class="ok">Done: ${done} files in ZIP.</span>`+(bad.length?`<br><span class="bad">${bad.length} over the printer limit; see _report.txt</span>`:'')+(log.length?`<br>${log.length} notes in _report.txt`:'');
+ btn.disabled=false};
+drawTabs();resize();
+</script></body></html>

@@ -12,6 +12,9 @@ export default function ToolPage() {
     <div className="tool-page">
       <div className="tool-head">
         <h2>{tool.name} <span className="code">{tool.code}</span></h2>
+        {tool.original && (
+          <a className="hint original-link" href={`${import.meta.env.BASE_URL}${tool.original}`} target="_blank" rel="noreferrer">Original HTML</a>
+        )}
         {/* SettingsPanel goes here in Phase 3 */}
       </div>
       {tool.type === "embed" ? (

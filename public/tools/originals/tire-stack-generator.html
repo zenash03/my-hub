@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>1/64 Tire Stack STL Generator</title>
+<style>
+:root{--bg:#f4f4f2;--panel:#fff;--ink:#1d1d1b;--mute:#6b6a64;--line:#dcd9d0;--acc:#c0392b;--accink:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--panel:#212120;--ink:#efede6;--mute:#9b988d;--line:#383730;--acc:#e5604f;--accink:#160b09}}
+:root[data-theme="dark"]{--bg:#161615;--panel:#212120;--ink:#efede6;--mute:#9b988d;--line:#383730;--acc:#e5604f;--accink:#160b09}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.app{display:grid;grid-template-columns:330px 1fr;gap:14px;padding:14px;max-width:1200px;margin:0 auto}
+@media(max-width:800px){.app{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+h1{font-size:17px;margin:0 0 2px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:16px 0 6px}
+p.s{margin:0;color:var(--mute);font-size:12px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{display:block;font-size:12px;color:var(--mute)}
+input[type=number],select{width:100%;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+input[type=range]{width:100%}
+input[type=color]{width:100%;height:30px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:2px}
+button{font:inherit;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:7px 10px;cursor:pointer}
+button.p{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600;width:100%;padding:10px;margin-top:10px}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+#cols{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:6px}
+#cols input{height:26px}
+#view{position:relative;min-height:420px;height:calc(100vh - 28px);max-height:760px;padding:0}
+canvas{width:100%;height:100%;display:block;border-radius:12px;touch-action:none;cursor:grab}
+#hint{position:absolute;left:10px;bottom:8px;font-size:12px;color:var(--mute);pointer-events:none}
+#info{font-size:12px;color:var(--mute);margin-top:10px;white-space:pre-line}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="panel">
+<h1>Miniature Tire Stack Generator</h1>
+<p class="s">Real tire size in cm, scaled down, with a wobbly stack. Exports STL.</p>
+<h2>Real tire size (cm)</h2>
+<div class="row">
+<label>Outer Ø<input type="number" id="OD" value="65" min="5" step="1"></label>
+<label>Hole Ø<input type="number" id="ID" value="40" min="1" step="1"></label>
+<label>Width<input type="number" id="WD" value="20" min="2" step="1"></label>
+</div>
+<h2>Stack &amp; scale</h2>
+<div class="row">
+<label>Tires<input type="number" id="N" value="4" min="1" max="12"></label>
+<label>Scale 1 /<input type="number" id="S" value="64" min="1"></label>
+<label>Fuse (mm)<input type="number" id="FU" value="0.15" min="0" max="0.5" step="0.05"></label>
+</div>
+<h2>Jiggle</h2>
+<label>Style<select id="ST"><option value="rand">Random left / right</option><option value="zig">Zigzag left / right</option><option value="lean">Leaning one way</option></select></label>
+<label style="margin-top:6px">Sideways offset <span id="jv"></span><input type="range" id="J" min="0" max="100" value="35"></label>
+<label>Tilt <span id="tv"></span><input type="range" id="TL" min="0" max="50" value="15"></label>
+<div class="btns"><button id="rr">🎲 Re-roll jiggle</button></div>
+<h2>Tread</h2>
+<div class="row2">
+<label>Groove count<input type="number" id="TN" value="30" min="8" max="60"></label>
+<label>Depth (mm)<input type="number" id="TD" value="0.2" min="0" max="0.6" step="0.05"></label>
+</div>
+<h2>Colours (top to bottom)</h2>
+<div id="cols"></div>
+<div class="btns">
+<button data-p="k">All black</button><button data-p="w">All white</button><button data-p="r">All red</button><button data-p="rw">Red+white</button><button data-p="kw">Black+white</button>
+</div>
+<button class="p" id="dl">Download STL files (.zip)</button>
+<div id="info"></div>
+</div>
+<div class="panel" id="view"><canvas id="cv"></canvas><div id="hint">Drag to rotate · scroll to zoom</div></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let colors=[],seed=7,P=null,single=null;
+
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+const sstep=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x);};
+
+/* tire revolved about Y axis; closed profile loop in (r,y) */
+function tireGeo(ro,ri,w,td,tn){
+  const cr=Math.min(w*0.3,(ro-ri)*0.25),A=5,M=16,pts=[];
+  const arc=(cx,cy,a0,a1,n)=>{for(let i=0;i<n;i++){const a=(a0+(a1-a0)*i/n)*Math.PI/180;pts.push({r:cx+cr*Math.cos(a),y:cy+cr*Math.sin(a)});}};
+  pts.push({r:ri+cr,y:-w/2});
+  arc(ro-cr,-w/2+cr,-90,0,A);
+  for(let j=0;j<M;j++)pts.push({r:ro,y:-w/2+cr+(w-2*cr)*j/M,t:1});
+  arc(ro-cr,w/2-cr,0,90,A);
+  pts.push({r:ro-cr,y:w/2});
+  arc(ri+cr,w/2-cr,90,180,A);
+  pts.push({r:ri,y:w/2-cr});
+  arc(ri+cr,-w/2+cr,180,270,A);
+  const NS=tn*8,NP=pts.length,V=[];
+  for(let k=0;k<NS;k++){
+    const th=k/NS*Math.PI*2,row=[];
+    pts.forEach(p=>{
+      let r=p.r;
+      if(p.t){const u=p.y/(w/2-cr),g=sstep(.5,.8,Math.cos(tn*th-2.2*Math.abs(u)));r-=td*g;}
+      row.push([r*Math.cos(th),p.y,r*Math.sin(th)]);
+    });
+    V.push(row);
+  }
+  const out=[];
+  for(let k=0;k<NS;k++){const k2=(k+1)%NS;
+    for(let m=0;m<NP;m++){const m2=(m+1)%NP,a=V[k][m],b=V[k][m2],c=V[k2][m2],d=V[k2][m];
+      out.push(...a,...b,...c,...a,...c,...d);}}
+  return out;
+}
+
+/* three setup */
+const cv=$('cv'),renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,2000);
+scene.add(new THREE.HemisphereLight(0xffffff,0x666666,.95));
+const dl=new THREE.DirectionalLight(0xffffff,.7);dl.position.set(2,3,3);scene.add(dl);
+const grp=new THREE.Group();scene.add(grp);
+let th=.6,ph=1.2,dist=40,tgt=new THREE.Vector3();
+function upCam(){
+  cam.position.set(tgt.x+dist*Math.sin(ph)*Math.sin(th),tgt.y+dist*Math.cos(ph),tgt.z+dist*Math.sin(ph)*Math.cos(th));
+  cam.lookAt(tgt);renderer.render(scene,cam);
+}
+function resize(){const r=cv.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);cam.aspect=r.width/r.height;cam.updateProjectionMatrix();upCam();}
+addEventListener('resize',resize);
+let drag=null;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!drag)return;th-=(e.clientX-drag.x)*.008;ph=Math.min(3,Math.max(.15,ph-(e.clientY-drag.y)*.008));drag.x=e.clientX;drag.y=e.clientY;upCam();});
+cv.addEventListener('pointerup',()=>drag=null);
+cv.addEventListener('wheel',e=>{e.preventDefault();dist*=e.deltaY>0?1.1:.9;upCam();},{passive:false});
+
+function build(fit){
+  const g=id=>parseFloat($(id).value),k=10/(g('S')||64);
+  const n=Math.max(1,Math.round(g('N')));
+  const ro=g('OD')*k/2,ri=Math.min(g('ID')*k/2,ro-1),w=g('WD')*k;
+  const td=g('TD'),tn=Math.round(g('TN')),fu=g('FU');
+  const amt=g('J')/100*ro*0.25,tilt=g('TL')/10;
+  $('jv').textContent=amt.toFixed(2)+' mm';$('tv').textContent=tilt.toFixed(1)+'°';
+  while(colors.length<n)colors.push('#1a1a1a');colors.length=n;
+  drawCols();
+  single=tireGeo(ro,ri,w,td,tn);
+  P={ro,ri,w,n};
+  while(grp.children.length){const m=grp.children.pop();m.geometry.dispose();m.material.dispose();}
+  const R=rng(seed),mode=$('ST').value,pos=new THREE.BufferAttribute(new Float32Array(single),3);
+  const base=new THREE.BufferGeometry();base.setAttribute('position',pos);base.computeVertexNormals();
+  for(let i=0;i<n;i++){
+    const m=new THREE.Mesh(base.clone(),new THREE.MeshStandardMaterial({color:colors[i],roughness:.8}));
+    let jx,jz;
+    if(mode==='zig'){jx=(i%2?1:-1)*amt*(.6+.4*R());jz=(R()*2-1)*amt*.25;}
+    else if(mode==='lean'){jx=(i-(n-1)/2)*amt*.45+(R()*2-1)*amt*.3;jz=(R()*2-1)*amt*.2;}
+    else{jx=(R()*2-1)*amt;jz=(R()*2-1)*amt*.35;}
+    m.position.set(jx,i*(w-fu)+w/2,jz);
+    m.rotation.set((R()*2-1)*tilt*Math.PI/180,R()*Math.PI*2,(R()*2-1)*tilt*Math.PI/180);
+    m.updateMatrix();m.userData.i=i;grp.add(m);
+  }
+  const h=n*(w-fu)+fu;tgt.set(0,h/2,0);
+  if(fit)dist=Math.max(h,ro*2)*2.6;
+  $('info').textContent=`Tire: Ø${(ro*2).toFixed(1)} mm, hole Ø${(ri*2).toFixed(1)} mm, ${w.toFixed(1)} mm wide\nStack height: ${h.toFixed(1)} mm (${n} tires)`;
+  upCam();
+}
+function drawCols(){
+  const c=$('cols');c.innerHTML='';
+  colors.forEach((v,i)=>{const e=document.createElement('input');e.type='color';e.value=v;e.title='Tire '+(i+1);
+    e.oninput=()=>{colors[i]=e.value;if(grp.children[i]){grp.children[i].material.color.set(e.value);upCam();}};c.appendChild(e);});
+}
+const PRE={k:['#1a1a1a'],w:['#f4f4f0'],r:['#d62020'],rw:['#d62020','#f4f4f0'],kw:['#f4f4f0','#1a1a1a']};
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const p=PRE[b.dataset.p];colors=colors.map((_,i)=>p[i%p.length]);drawCols();build(false);});
+['OD','ID','WD','N','S','FU','TN','TD'].forEach(i=>$(i).oninput=()=>build(true));
+['J','TL','ST'].forEach(i=>$(i).oninput=()=>build(false));
+$('rr').onclick=()=>{seed=Math.floor(Math.random()*1e6);build(false);};
+
+/* STL export (Z = tire axis, print upright) */
+function stlBytes(tris){
+  const n=tris.length/9,buf=new ArrayBuffer(84+n*50),dv=new DataView(buf);dv.setUint32(80,n,true);
+  for(let i=0;i<n;i++){const o=84+i*50,t=tris.slice(i*9,i*9+9);
+    const ux=t[3]-t[0],uy=t[4]-t[1],uz=t[5]-t[2],vx=t[6]-t[0],vy=t[7]-t[1],vz=t[8]-t[2];
+    let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;
+    [nx/l,ny/l,nz/l,...t].forEach((f,j)=>dv.setFloat32(o+j*4,f,true));}
+  return new Uint8Array(buf);
+}
+function meshTris(mesh){
+  const v=new THREE.Vector3(),out=[];
+  for(let i=0;i<single.length;i+=3){v.set(single[i],single[i+1],single[i+2]).applyMatrix4(mesh.matrix);out.push(v.x,-v.z,v.y);}
+  return out;
+}
+function crcT(){const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;}
+function zip(files){
+  const T=crcT(),enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  files.forEach(f=>{
+    let c=0xFFFFFFFF;for(const b of f.data)c=T[(c^b)&255]^(c>>>8);c=(c^0xFFFFFFFF)>>>0;
+    const nm=enc.encode(f.name),h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(12,33,true);
+    h.setUint32(14,c,true);h.setUint32(18,f.data.length,true);h.setUint32(22,f.data.length,true);h.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(h.buffer),nm,f.data);
+    const d=new DataView(new ArrayBuffer(46));
+    d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(14,33,true);
+    d.setUint32(16,c,true);d.setUint32(20,f.data.length,true);d.setUint32(24,f.data.length,true);d.setUint16(28,nm.length,true);d.setUint32(42,off,true);
+    cd.push(new Uint8Array(d.buffer),nm);off+=30+nm.length+f.data.length;
+  });
+  const sz=cd.reduce((s,x)=>s+x.length,0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,sz,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(e.buffer)],{type:'application/zip'});
+}
+$('dl').onclick=async()=>{
+  const files=[],all=[],by={};
+  grp.children.forEach((m,i)=>{const t=meshTris(m);all.push(...t);(by[colors[i]]=by[colors[i]]||[]).push(...t);});
+  // lift whole stack so the lowest point sits on the bed
+  const shift=a=>{let mn=1e9;for(let i=2;i<all.length;i+=3)mn=Math.min(mn,all[i]);return a.map((v,i)=>i%3===2?v-mn:v);};
+  let mn=1e9;for(let i=2;i<all.length;i+=3)mn=Math.min(mn,all[i]);
+  const sh=a=>{const o=new Array(a.length);for(let i=0;i<a.length;i++)o[i]=i%3===2?a[i]-mn:a[i];return o;};
+  files.push({name:'tire_stack_all.stl',data:stlBytes(sh(all))});
+  const keys=Object.keys(by);
+  if(keys.length>1)keys.forEach((c,i)=>files.push({name:`color_${i+1}_${c.slice(1)}.stl`,data:stlBytes(sh(by[c]))}));
+  const s=[];for(let i=0;i<single.length;i+=3)s.push(single[i],-single[i+2],single[i+1]+P.w/2);
+  files.push({name:'single_tire.stl',data:stlBytes(s)});
+  const d=await claude.use('downloads');
+  if(!d){alert('Downloads are not available in this view.');return;}
+  try{await d.save({filename:`tire_stack_${P.n}_1-${$('S').value}.zip`,data:zip(files)});}catch(e){}
+};
+build(true);PRE.k&&document.querySelector('[data-p="kw"]').click();resize();
+</script>
+</body>
+</html>

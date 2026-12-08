@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rail Generator → STL</title>
+<style>
+:root{--bg:#f4f5f7;--pn:#fff;--tx:#1d2330;--mu:#667085;--ac:#0f766e;--bd:#d9dde3;--bad:#b42318;--cv:#e6ebf0}
+@media(prefers-color-scheme:dark){:root{--bg:#14171c;--pn:#1d2128;--tx:#e8ebf0;--mu:#98a1b0;--ac:#2dd4bf;--bd:#323844;--bad:#f97066;--cv:#0e1014}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+.app{display:grid;grid-template-columns:1fr 320px;gap:12px;padding:12px;height:100vh}
+@media(max-width:760px){.app{grid-template-columns:1fr;height:auto}#cv{height:60vh}}
+.view{position:relative;background:var(--cv);border:1px solid var(--bd);border-radius:10px;overflow:hidden;min-height:300px}
+#cv{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.hint{position:absolute;left:10px;bottom:8px;color:var(--mu);font-size:12px}
+.panel{background:var(--pn);border:1px solid var(--bd);border-radius:10px;padding:14px;overflow:auto}
+h1{font-size:16px;margin:0 0 10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+.row label{color:var(--mu)}
+input[type=number],select{width:110px;padding:5px 6px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--tx);font:inherit}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin:14px 0 4px}
+.info{margin-top:12px;padding:10px;border-radius:8px;background:var(--bg);font-size:13px}
+.bad{color:var(--bad);font-weight:600}.ok{color:var(--ac);font-weight:600}
+button{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);cursor:pointer}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
+@media(prefers-color-scheme:dark){button.p{color:#0b1b19}}
+button:disabled{opacity:.45;cursor:not-allowed}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.btns .p{flex:1 1 100%}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="view"><canvas id="cv"></canvas><div class="hint">Drag = rotate · Scroll = zoom</div></div>
+  <div class="panel">
+    <h1>Rail Generator (STL)</h1>
+    <h2>Model</h2>
+    <div class="row"><label for="preset">Preset</label>
+      <select id="preset"><option value="v1">v1 – stepped 2 mm</option><option value="v2">v2 – flat 3 mm</option><option value="s1">1/64 · Light lattice (12 mm)</option><option value="s2">1/64 · Standard girder (20 mm)</option><option value="s3">1/64 · Heavy double-bay (31 mm)</option><option value="custom">Custom</option></select></div>
+    <h2>Layout</h2>
+    <div class="row"><label for="rails">Rails (parallel)</label><input type="number" id="rails" value="2" min="2" max="8" step="1"></div>
+    <div class="row"><label for="panels">Grid / panels (length)</label><input type="number" id="panels" value="8" min="1" max="40" step="1"></div>
+    <div class="row"><label for="type">Cross type</label>
+      <select id="type"><option value="single">Single cross (zigzag)</option><option value="double">Double X cross</option></select></div>
+    <div class="row"><label for="rungs">Rungs at each node</label><input type="checkbox" id="rungs" checked></div>
+    <h2>Size (mm)</h2>
+    <div class="row"><label for="pitch">Panel length</label><input type="number" id="pitch" value="24" min="4" step="0.5"></div>
+    <div class="row"><label for="bay">Gap between rails</label><input type="number" id="bay" value="12" min="2" step="0.5"></div>
+    <div class="row"><label for="rw">Rail width (left / middle)</label><input type="number" id="rw" value="4" min="1" step="0.5"></div>
+    <div class="row"><label for="rw2">Rail width (right)</label><input type="number" id="rw2" value="4" min="1" step="0.5"></div>
+    <div class="row"><label for="sw">Rail step width</label><input type="number" id="sw" value="2" min="0.5" step="0.5"></div>
+    <div class="row"><label for="tb">Base thickness</label><input type="number" id="tb" value="1" min="0.4" step="0.1"></div>
+    <div class="row"><label for="th">Step height (0 = flat)</label><input type="number" id="th" value="1" min="0" step="0.1"></div>
+    <div class="row"><label for="strut">Cross bar width</label><input type="number" id="strut" value="1.2" min="0.4" step="0.1"></div>
+    <div class="row"><label for="rung">Rung thickness</label><input type="number" id="rung" value="1" min="0.4" step="0.05"></div>
+    <div class="row"><label for="flip">First diagonal from right</label><input type="checkbox" id="flip"></div>
+    <div class="row"><label for="em">End margin</label><input type="number" id="em" value="4" min="1" step="0.5"></div>
+    <div class="info" id="info"></div>
+    <div class="btns">
+      <button class="p" id="exp">Export STL</button>
+      <button id="fit">Fit to 240 mm</button>
+      <button id="reset">Reset preset</button>
+    </div>
+  </div>
+</div>
+<script>
+const MAX=240, $=id=>document.getElementById(id);
+const IDS=['rails','panels','pitch','bay','rw','rw2','sw','tb','th','strut','em','rung'];
+const PRESETS={
+  v1:{rails:2,panels:8,pitch:24,bay:12,rw:4,rw2:4,sw:2,tb:1,th:1,strut:1.2,em:4,rung:1,flip:false,type:'single',rungs:true},
+  s1:{rails:2,panels:12,pitch:12,bay:7,rw:2.5,rw2:2.5,sw:1,tb:2,th:0,strut:1,em:2,rung:0.8,flip:false,type:'single',rungs:true},
+  s2:{rails:2,panels:12,pitch:17.07,bay:13.5,rw:3.5,rw2:3,sw:1,tb:3,th:0,strut:1,em:2.5,rung:0.85,flip:true,type:'single',rungs:true},
+  s3:{rails:3,panels:9,pitch:22,bay:11,rw:3,rw2:3,sw:1.5,tb:2,th:1,strut:1.2,em:3,rung:1,flip:false,type:'double',rungs:true},
+  v2:{rails:2,panels:10,pitch:17.07,bay:13.5,rw:3.5,rw2:3,sw:1,tb:3,th:0,strut:1,em:2.5,rung:0.85,flip:true,type:'single',rungs:true}
+};
+function applyPreset(k){
+  const d=PRESETS[k];if(!d)return;
+  IDS.forEach(i=>$(i).value=d[i]);$('flip').checked=d.flip;$('type').value=d.type;$('rungs').checked=d.rungs;
+}
+
+function params(){
+  const p={};
+  IDS.forEach(i=>p[i]=parseFloat($(i).value)||0);
+  p.rails=Math.max(2,Math.round(p.rails));
+  p.panels=Math.max(1,Math.round(p.panels));
+  p.type=$('type').value; p.rungs=$('rungs').checked; p.flip=$('flip').checked;
+  return p;
+}
+function railW(p,r){return r==p.rails-1?p.rw2:p.rw}
+function railX(p){const xs=[];let x=0;for(let r=0;r<p.rails;r++){xs.push(x);x+=railW(p,r)+p.bay}return xs}
+function dims(p){let W=(p.rails-1)*p.bay;for(let r=0;r<p.rails;r++)W+=railW(p,r);return{W, L:2*p.em+p.panels*p.pitch, H:p.tb+p.th}}
+
+/* ---------- geometry: extruded convex CCW polygons ---------- */
+function prism(poly,z0,z1,out){
+  const n=poly.length;
+  for(let i=1;i<n-1;i++){
+    out.push([[poly[0][0],poly[0][1],z1],[poly[i][0],poly[i][1],z1],[poly[i+1][0],poly[i+1][1],z1]]);
+    out.push([[poly[0][0],poly[0][1],z0],[poly[i+1][0],poly[i+1][1],z0],[poly[i][0],poly[i][1],z0]]);
+  }
+  for(let i=0;i<n;i++){
+    const a=poly[i],b=poly[(i+1)%n];
+    out.push([[a[0],a[1],z0],[b[0],b[1],z0],[b[0],b[1],z1]]);
+    out.push([[a[0],a[1],z0],[b[0],b[1],z1],[a[0],a[1],z1]]);
+  }
+}
+function box(o,x0,x1,y0,y1,z0,z1){prism([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],z0,z1,o)}
+function bar(o,ax,ay,bx,by,w,z1){
+  const dx=bx-ax,dy=by-ay,l=Math.hypot(dx,dy),nx=-dy/l*w/2,ny=dx/l*w/2;
+  prism([[ax-nx,ay-ny],[bx-nx,by-ny],[bx+nx,by+ny],[ax+nx,ay+ny]],0,z1,o);
+}
+function build(p){
+  const T=[],{W,L,H}=dims(p),E=p.em,R=p.rails,xs=railX(p),sw=p.sw,flat=p.th<=0;
+  box(T,0,W,0,E,0,p.tb); box(T,0,W,L-E,L,0,p.tb);
+  if(!flat){
+    const oL=p.rw-Math.min(sw,p.rw),oR=p.rw2-Math.min(sw,p.rw2);
+    box(T,oL,W-oR,E/2,E,p.tb,H); box(T,oL,W-oR,L-E,L-E/2,p.tb,H);
+  }
+  for(let r=0;r<R;r++){
+    const x0=xs[r],x1=x0+railW(p,r);
+    box(T,x0,x1,0,L,0,p.tb);
+    if(flat)continue;
+    let a=x0,b=x1;
+    if(r==0){a=x1-Math.min(sw,x1-x0)} else if(r==R-1){b=x0+Math.min(sw,x1-x0)}
+    box(T,a,b,E/2,L-E/2,p.tb,H);
+  }
+  for(let b=0;b<R-1;b++){
+    const xl=xs[b]+railW(p,b),xr=xs[b+1];
+    for(let k=0;k<p.panels;k++){
+      const y0=E+k*p.pitch,y1=y0+p.pitch;
+      if(p.type=='double'){bar(T,xl,y0,xr,y1,p.strut,H);bar(T,xr,y0,xl,y1,p.strut,H)}
+      else if((k%2==0)!=p.flip)bar(T,xl,y0,xr,y1,p.strut,H); else bar(T,xr,y0,xl,y1,p.strut,H);
+      if(p.rungs&&k>0)box(T,xl,xr,y0-p.rung/2,y0+p.rung/2,0,H);
+    }
+  }
+  return T;
+}
+function normal(t){
+  const a=t[0],b=t[1],c=t[2],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+  const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n)||1;
+  return [n[0]/l,n[1]/l,n[2]/l];
+}
+function toSTL(T){
+  const buf=new ArrayBuffer(84+50*T.length),v=new DataView(buf);
+  v.setUint32(80,T.length,true);let o=84;
+  for(const t of T){
+    for(const vec of [normal(t),t[0],t[1],t[2]])for(let i=0;i<3;i++){v.setFloat32(o,vec[i],true);o+=4}
+    v.setUint16(o,0,true);o+=2;
+  }
+  return buf;
+}
+
+/* ---------- preview (own tiny renderer, works offline) ---------- */
+const cv=$('cv'),ctx=cv.getContext('2d');
+let yaw=-0.5,pit=0.9,zoom=1,mesh=[],P=params();
+function draw(){
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
+  cv.width=w*dpr;cv.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+  const d=dims(P),cx=d.W/2,cy=d.L/2,cz=d.H/2,rad=Math.hypot(d.W,d.L,d.H)/2;
+  const s=Math.min(w,h)/(2*rad)*0.92*zoom,cyw=Math.cos(yaw),syw=Math.sin(yaw),cp=Math.cos(pit),sp=Math.sin(pit);
+  const rot=(x,y,z)=>{const a=x*cyw-y*syw,b=x*syw+y*cyw;return[a,b*cp+z*sp,z*cp-b*sp]};
+  const faces=[];
+  for(const t of mesh){
+    const n=normal(t),nr=rot(n[0],n[1],n[2]);
+    if(nr[2]<=0)continue;
+    const pts=t.map(q=>rot(q[0]-cx,q[1]-cy,q[2]-cz));
+    faces.push({pts,d:(pts[0][2]+pts[1][2]+pts[2][2])/3,sh:Math.max(0,nr[0]*0.3+nr[1]*0.5+nr[2]*0.8)/0.99});
+  }
+  faces.sort((a,b)=>a.d-b.d);
+  const dark=matchMedia('(prefers-color-scheme:dark)').matches;
+  ctx.lineWidth=0.6;ctx.lineJoin='round';
+  for(const f of faces){
+    const l=(dark?22:30)+f.sh*(dark?42:40),c=`hsl(174,55%,${l}%)`;
+    ctx.fillStyle=c;ctx.strokeStyle=c;ctx.beginPath();
+    f.pts.forEach((q,i)=>{const X=w/2+q[0]*s,Y=h/2-q[1]*s;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});
+    ctx.closePath();ctx.fill();ctx.stroke();
+  }
+}
+let drag=null;
+cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
+cv.addEventListener('pointerup',()=>{drag=null;cv.style.cursor='grab'});
+cv.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  yaw+=(e.clientX-drag[0])*0.01;pit=Math.max(0,Math.min(1.5708,pit-(e.clientY-drag[1])*0.01));
+  drag=[e.clientX,e.clientY];draw();
+});
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.3,Math.min(5,zoom*(e.deltaY<0?1.1:0.9)));draw()},{passive:false});
+addEventListener('resize',draw);
+
+/* ---------- UI ---------- */
+function ok(p){const d=dims(p);return d.W<=MAX&&d.L<=MAX&&(p.th<=0||(p.sw<=p.rw&&p.sw<=p.rw2))&&p.bay>0&&p.pitch>0}
+function update(){
+  P=params();mesh=build(P);const d=dims(P);
+  const over=d.W>MAX||d.L>MAX,bad=P.th>0&&(P.sw>P.rw||P.sw>P.rw2);
+  $('info').innerHTML=
+    `Size: <b>${d.W.toFixed(1)} × ${d.L.toFixed(1)} × ${d.H.toFixed(1)} mm</b><br>Triangles: ${mesh.length}<br>`+
+    (over?`<span class="bad">Over the ${MAX} mm printer limit. Reduce size or press "Fit".</span>`
+     :bad?`<span class="bad">Step width must be ≤ rail width.</span>`
+     :`<span class="ok">Fits the ${MAX} mm print bed.</span>`);
+  $('exp').disabled=!ok(P);draw();
+}
+IDS.concat(['type','rungs','flip']).forEach(i=>$(i).addEventListener('input',()=>{$('preset').value='custom';update()}));
+$('preset').onchange=()=>{applyPreset($('preset').value);update()};
+$('reset').onclick=()=>{const k=$('preset').value==='custom'?'v1':$('preset').value;$('preset').value=k;applyPreset(k);update()};
+$('fit').onclick=()=>{
+  let p=params();
+  while(p.rails>2&&dims(p).W>MAX){p.rails--;$('rails').value=p.rails}
+  while(p.panels>1&&dims(p).L>MAX){p.panels--;$('panels').value=p.panels}
+  update();
+};
+$('exp').onclick=()=>{
+  const p=params();if(!ok(p))return;
+  const blob=new Blob([toSTL(build(p))],{type:'model/stl'}),a=document.createElement('a');
+  const d=dims(p);
+  a.href=URL.createObjectURL(blob);
+  a.download=`rails_${$('preset').value}_${p.rails}r_${p.panels}g_${p.type}_${Math.round(d.W)}x${Math.round(d.L)}.stl`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+update();
+</script>
+</body>
+</html>
