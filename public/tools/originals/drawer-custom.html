@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>1/64 Cabinet STL Generator</title>
+<style>
+:root{--bg:#f6f4ef;--panel:#fff;--ink:#1d1d1b;--mute:#6b6a64;--line:#dcd8cd;--acc:#2f6f4f;--accink:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171715;--panel:#22221f;--ink:#efede6;--mute:#9b988d;--line:#38372f;--acc:#5fb98b;--accink:#10170f}}
+:root[data-theme="dark"]{--bg:#171715;--panel:#22221f;--ink:#efede6;--mute:#9b988d;--line:#38372f;--acc:#5fb98b;--accink:#10170f}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.app{display:grid;grid-template-columns:330px 1fr;gap:14px;padding:14px;max-width:1200px;margin:0 auto}
+@media(max-width:800px){.app{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+h1{font-size:17px;margin:0 0 2px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:16px 0 6px}
+p.s{margin:0;color:var(--mute);font-size:12px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{display:block;font-size:12px;color:var(--mute)}
+input[type=number]{width:100%;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+input[type=range]{width:100%}
+input[type=color]{width:100%;height:30px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:2px}
+button{font:inherit;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:7px 10px;cursor:pointer}
+button.p{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600;width:100%;padding:10px;margin-top:8px}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+#grid{display:grid;gap:4px;margin-top:6px}
+#grid button{padding:0;min-height:30px;font-size:11px}
+#grid button.d{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+#view{position:relative;min-height:420px;height:calc(100vh - 28px);max-height:760px}
+canvas{width:100%;height:100%;display:block;border-radius:12px;touch-action:none;cursor:grab}
+#hint{position:absolute;left:10px;bottom:8px;font-size:12px;color:var(--mute);pointer-events:none}
+#info{font-size:12px;color:var(--mute);margin-top:10px;white-space:pre-line}
+#warn{font-size:12px;color:#c0392b;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="panel">
+<h1>Miniature Cabinet Generator</h1>
+<p class="s">Real-world size in cm, scaled down, exported as printable STL.</p>
+<h2>Real size (cm)</h2>
+<div class="row">
+<label>Width<input type="number" id="W" value="60" min="5" step="1"></label>
+<label>Height<input type="number" id="H" value="150" min="5" step="1"></label>
+<label>Depth<input type="number" id="D" value="50" min="5" step="1"></label>
+</div>
+<h2>Layout &amp; scale</h2>
+<div class="row">
+<label>Columns<input type="number" id="C" value="1" min="1" max="8"></label>
+<label>Rows<input type="number" id="R" value="4" min="1" max="12"></label>
+<label>Scale 1 /<input type="number" id="S" value="64" min="1"></label>
+</div>
+<h2>Print settings (mm, model)</h2>
+<div class="row2">
+<label>Wall thickness<input type="number" id="T" value="0.8" min="0.4" max="2" step="0.1"></label>
+<label>Drawer clearance<input type="number" id="CL" value="0.2" min="0.05" max="0.6" step="0.05"></label>
+</div>
+<h2>Cells (click to toggle)</h2>
+<div id="grid"></div>
+<div class="btns">
+<button data-fill="d">All drawers</button><button data-fill="o">All open</button><button data-fill="alt">Alternate</button><button data-fill="top">Open top half</button>
+</div>
+<h2>Preview</h2>
+<label>Pull-out of selected drawers<input type="range" id="P" min="0" max="100" value="60"></label>
+<div class="row2" style="margin-top:6px">
+<label>Cabinet colour<input type="color" id="c1" value="#f2efe6"></label>
+<label>Drawer colour<input type="color" id="c2" value="#8a8f94"></label>
+</div>
+<button class="p" id="dl">Download STL files (.zip)</button>
+<div id="warn"></div>
+<div id="info"></div>
+</div>
+<div class="panel" id="view" style="padding:0"><canvas id="cv"></canvas><div id="hint">Drag to rotate · scroll to zoom · click a drawer to pull it</div></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let cells=[],pulled={},P=null;
+
+function addBox(a,x0,y0,z0,x1,y1,z1){
+  if(x1-x0<=0||y1-y0<=0||z1-z0<=0)return;
+  const v=[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];
+  [[4,5,6,7],[1,0,3,2],[5,1,2,6],[0,4,7,3],[3,7,6,2],[0,1,5,4]].forEach(f=>{
+    [[0,1,2],[0,2,3]].forEach(t=>t.forEach(i=>a.push(...v[f[i]])));
+  });
+}
+function params(){
+  const g=id=>parseFloat($(id).value);
+  const s=g('S')||64,k=10/s;
+  const p={W:g('W')*k,H:g('H')*k,D:g('D')*k,C:Math.max(1,Math.round(g('C'))),R:Math.max(1,Math.round(g('R'))),t:g('T'),cl:g('CL')};
+  p.cw=(p.W-2*p.t-(p.C-1)*p.t)/p.C;
+  p.ch=(p.H-2*p.t-(p.R-1)*p.t)/p.R;
+  p.dw=p.cw-2*p.cl;p.dh=p.ch-2*p.cl;p.dd=p.D-p.t-p.cl;
+  return p;
+}
+function carcass(p){
+  const a=[],{W,H,D,t,C,R,cw,ch}=p;
+  addBox(a,0,0,0,W,H,t);
+  addBox(a,0,t,t,t,H-t,D);addBox(a,W-t,t,t,W,H-t,D);
+  addBox(a,0,0,t,W,t,D);addBox(a,0,H-t,t,W,H,D);
+  for(let c=1;c<C;c++){const x=t+c*cw+(c-1)*t;addBox(a,x,t,t,x+t,H-t,D);}
+  for(let r=1;r<R;r++){const y=H-t-r*(ch+t);addBox(a,t,y,t,W-t,y+t,D);}
+  return a;
+}
+function drawer(p){
+  const a=[],{dw,dh,dd,t}=p;
+  addBox(a,0,0,0,dw,t,dd);
+  addBox(a,0,t,0,t,dh,dd);addBox(a,dw-t,t,0,dw,dh,dd);
+  addBox(a,t,t,0,dw-t,dh,t);
+  const z0=dd-t;
+  if(dh>=2.6&&dw>=3){
+    const sw=Math.min(dw*0.45,dw-2*t-0.8),sh=0.6,cy=dh*0.62;
+    const sx0=(dw-sw)/2,sx1=sx0+sw,sy0=cy-sh/2,sy1=cy+sh/2;
+    addBox(a,t,t,z0,dw-t,sy0,dd);addBox(a,t,sy1,z0,dw-t,dh,dd);
+    addBox(a,t,sy0,z0,sx0,sy1,dd);addBox(a,sx1,sy0,z0,dw-t,sy1,dd);
+  }else addBox(a,t,t,z0,dw-t,dh,dd);
+  return a;
+}
+function cellOrigin(p,r,c){
+  return [p.t+c*(p.cw+p.t)+p.cl, p.H-p.t-(r+1)*p.ch-r*p.t+p.cl, p.t];
+}
+function geo(arr){
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(arr),3));
+  g.computeVertexNormals();return g;
+}
+
+/* ---- 3D preview ---- */
+const cv=$('cv');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,2000);
+scene.add(new THREE.HemisphereLight(0xffffff,0x777777,.9));
+const dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(1,2,3);scene.add(dl);
+const grp=new THREE.Group();scene.add(grp);
+let th=.55,ph=1.25,dist=60,tgt=new THREE.Vector3();
+function upCam(){
+  cam.position.set(tgt.x+dist*Math.sin(ph)*Math.sin(th),tgt.y+dist*Math.cos(ph),tgt.z+dist*Math.sin(ph)*Math.cos(th));
+  cam.lookAt(tgt);renderer.render(scene,cam);
+}
+function resize(){
+  const r=cv.getBoundingClientRect();
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(r.width,r.height,false);cam.aspect=r.width/r.height;cam.updateProjectionMatrix();upCam();
+}
+addEventListener('resize',resize);
+
+let drawerMeshes=[];
+function build(fit){
+  const p=params();P=p;
+  while(grp.children.length){const m=grp.children.pop();m.geometry.dispose();m.material.dispose();}
+  drawerMeshes=[];
+  const bad=[];
+  if(p.cw<2||p.ch<2)bad.push('Cells are very small. Reduce rows/columns or the wall thickness.');
+  const ok=p.dw>2*p.t+0.4&&p.dh>2*p.t+0.4&&p.dd>2*p.t;
+  if(!ok)bad.push('Drawers too small to generate. Cells need to be larger.');
+  $('warn').textContent=bad.join(' ');
+  const cm=new THREE.Mesh(geo(carcass(p)),new THREE.MeshStandardMaterial({color:$('c1').value}));
+  grp.add(cm);
+  if(ok){
+    const dg=geo(drawer(p));
+    for(let r=0;r<p.R;r++)for(let c=0;c<p.C;c++){
+      if(!cells[r]||cells[r][c]!=='d')continue;
+      const m=new THREE.Mesh(dg,new THREE.MeshStandardMaterial({color:$('c2').value}));
+      const o=cellOrigin(p,r,c);m.userData={r,c,o};
+      m.position.set(o[0],o[1],o[2]+(pulled[r+','+c]?$('P').value/100*p.dd*.8:0));
+      grp.add(m);drawerMeshes.push(m);
+    }
+  }
+  tgt.set(p.W/2,p.H/2,p.D/2);
+  if(fit)dist=Math.max(p.W,p.H,p.D)*2.4;
+  $('info').textContent=`Cabinet: ${p.W.toFixed(1)} × ${p.H.toFixed(1)} × ${p.D.toFixed(1)} mm\nCell: ${p.cw.toFixed(1)} × ${p.ch.toFixed(1)} mm\nDrawer: ${p.dw.toFixed(1)} × ${p.dh.toFixed(1)} × ${p.dd.toFixed(1)} mm  (${countDrawers()} to print)`;
+  upCam();
+}
+const countDrawers=()=>cells.flat().filter(x=>x==='d').length;
+
+/* orbit + click */
+let drag=null;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,mv:0};cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{
+  if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.mv+=Math.abs(dx)+Math.abs(dy);
+  drag.x=e.clientX;drag.y=e.clientY;th-=dx*.008;ph=Math.min(3,Math.max(.15,ph-dy*.008));upCam();
+});
+cv.addEventListener('pointerup',e=>{
+  if(drag&&drag.mv<5){
+    const r=cv.getBoundingClientRect(),rc=new THREE.Raycaster();
+    rc.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-((e.clientY-r.top)/r.height)*2+1},cam);
+    const h=rc.intersectObjects(drawerMeshes)[0];
+    if(h){const k=h.object.userData.r+','+h.object.userData.c;pulled[k]=!pulled[k];build(false);}
+  }
+  drag=null;
+});
+cv.addEventListener('wheel',e=>{e.preventDefault();dist*=e.deltaY>0?1.1:.9;upCam();},{passive:false});
+
+/* cell grid editor */
+function syncCells(){
+  const R=Math.max(1,Math.round($('R').value)),C=Math.max(1,Math.round($('C').value));
+  cells=Array.from({length:R},(_,r)=>Array.from({length:C},(_,c)=>(cells[r]&&cells[r][c])||'d'));
+  const g=$('grid');g.style.gridTemplateColumns=`repeat(${C},1fr)`;g.innerHTML='';
+  cells.forEach((row,r)=>row.forEach((v,c)=>{
+    const b=document.createElement('button');b.textContent=v==='d'?'Drawer':'Open';b.className=v;
+    b.onclick=()=>{cells[r][c]=cells[r][c]==='d'?'o':'d';delete pulled[r+','+c];syncCells();build(false);};
+    g.appendChild(b);
+  }));
+}
+document.querySelectorAll('[data-fill]').forEach(b=>b.onclick=()=>{
+  const m=b.dataset.fill;
+  cells=cells.map((row,r)=>row.map((_,c)=>m==='d'?'d':m==='o'?'o':m==='alt'?((r+c)%2?'o':'d'):(r<cells.length/2?'o':'d')));
+  pulled={};syncCells();build(false);
+});
+['W','H','D','T','CL','S'].forEach(i=>$(i).oninput=()=>build(true));
+['R','C'].forEach(i=>$(i).oninput=()=>{pulled={};syncCells();build(true);});
+['P','c1','c2'].forEach(i=>$(i).oninput=()=>build(false));
+
+/* ---- STL + ZIP ---- */
+function stlBytes(tris){
+  const n=tris.length/9,buf=new ArrayBuffer(84+n*50),dv=new DataView(buf);
+  dv.setUint32(80,n,true);
+  for(let i=0;i<n;i++){
+    const o=84+i*50,t=tris.slice(i*9,i*9+9);
+    const ux=t[3]-t[0],uy=t[4]-t[1],uz=t[5]-t[2],vx=t[6]-t[0],vy=t[7]-t[1],vz=t[8]-t[2];
+    let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;
+    [nx/l,ny/l,nz/l,...t].forEach((f,j)=>dv.setFloat32(o+j*4,f,true));
+  }
+  return new Uint8Array(buf);
+}
+function xf(arr,f,dx=0,dy=0){
+  const out=[];for(let i=0;i<arr.length;i+=3){const q=f(arr[i],arr[i+1],arr[i+2]);out.push(q[0]+dx,q[1]+dy,q[2]);}return out;
+}
+const drawerPrint=(a)=>xf(a,(x,y,z)=>[x,P.dd-z,y]);
+function crcT(){const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;}
+function zip(files){
+  const T=crcT(),enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  files.forEach(f=>{
+    let c=0xFFFFFFFF;for(const b of f.data)c=T[(c^b)&255]^(c>>>8);c=(c^0xFFFFFFFF)>>>0;
+    const nm=enc.encode(f.name),h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(10,0,true);h.setUint16(12,33,true);
+    h.setUint32(14,c,true);h.setUint32(18,f.data.length,true);h.setUint32(22,f.data.length,true);h.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(h.buffer),nm,f.data);
+    const d=new DataView(new ArrayBuffer(46));
+    d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(14,33,true);
+    d.setUint32(16,c,true);d.setUint32(20,f.data.length,true);d.setUint32(24,f.data.length,true);d.setUint16(28,nm.length,true);d.setUint32(42,off,true);
+    cd.push(new Uint8Array(d.buffer),nm);off+=30+nm.length+f.data.length;
+  });
+  const sz=cd.reduce((s,x)=>s+x.length,0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,sz,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(e.buffer)],{type:'application/zip'});
+}
+$('dl').onclick=async()=>{
+  const p=P,files=[],car=carcass(p);
+  files.push({name:'cabinet.stl',data:stlBytes(car)});
+  const ok=p.dw>2*p.t+0.4&&p.dh>2*p.t+0.4&&p.dd>2*p.t,n=countDrawers();
+  let plate=car.slice();
+  if(ok&&n){
+    const dr=drawerPrint(drawer(p));
+    files.push({name:'drawer_print_x'+n+'.stl',data:stlBytes(dr)});
+    let x=p.W+4,y=0,rowH=p.dd;
+    for(let i=0;i<n;i++){
+      if(x+p.dw>180){x=0;y=p.H+4;}
+      plate=plate.concat(xf(dr,(a,b,c)=>[a,b,c],x,y));
+      x+=p.dw+3;
+    }
+    // drawers wrap: after wrapping they sit above the cabinet
+  }
+  files.push({name:'plate_all_parts.stl',data:stlBytes(plate)});
+  const dlc=await claude.use('downloads');
+  if(!dlc){alert('Downloads are not available in this view.');return;}
+  try{await dlc.save({filename:`cabinet_${p.C}x${p.R}_1-${$('S').value}.zip`,data:zip(files)});}catch(e){}
+};
+syncCells();build(true);resize();
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+/* Scoped copy of drawer_custom.html styles. Everything lives under .cab-tool. */
+.cab-tool{--bg:#f6f4ef;--panel:#fff;--ink:#1d1d1b;--mute:#6b6a64;--line:#dcd8cd;--acc:#2f6f4f;--accink:#fff;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;border-radius:12px}
+@media (prefers-color-scheme:dark){.cab-tool{--bg:#171715;--panel:#22221f;--ink:#efede6;--mute:#9b988d;--line:#38372f;--acc:#5fb98b;--accink:#10170f}}
+.cab-tool *{box-sizing:border-box}
+.cab-tool .app{display:grid;grid-template-columns:330px 1fr;gap:14px;padding:14px;max-width:1200px;margin:0 auto}
+@media(max-width:800px){.cab-tool .app{grid-template-columns:1fr}}
+.cab-tool .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.cab-tool h1{font-size:17px;margin:0 0 2px}
+.cab-tool h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:16px 0 6px}
+.cab-tool p.s{margin:0;color:var(--mute);font-size:12px}
+.cab-tool .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.cab-tool .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cab-tool label{display:block;font-size:12px;color:var(--mute)}
+.cab-tool input[type=number]{width:100%;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+.cab-tool input[type=range]{width:100%;padding:0;border:0;background:transparent}
+.cab-tool input[type=color]{width:100%;height:30px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:2px}
+.cab-tool button{font:inherit;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:7px 10px;cursor:pointer}
+.cab-tool button.p{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600;width:100%;padding:10px;margin-top:8px}
+.cab-tool .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.cab-tool .cab-grid{display:grid;gap:4px;margin-top:6px}
+.cab-tool .cab-grid button{padding:0;min-height:30px;font-size:11px}
+.cab-tool .cab-grid button.d{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.cab-tool .cab-view{position:relative;min-height:420px;height:calc(100vh - 28px);max-height:760px;padding:0}
+.cab-tool canvas{width:100%;height:100%;display:block;border-radius:12px;touch-action:none;cursor:grab}
+.cab-tool .cab-hint{position:absolute;left:10px;bottom:8px;font-size:12px;color:var(--mute);pointer-events:none}
+.cab-tool .cab-info{font-size:12px;color:var(--mute);margin-top:10px;white-space:pre-line}
+.cab-tool .cab-warn{font-size:12px;color:#c0392b;margin-top:6px}
