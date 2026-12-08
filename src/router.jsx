@@ -1,4 +1,3 @@
-// Router choice depends on hosting (see HUB_PLAN.md):
-//   GitHub Pages -> HashRouter   |   Vercel -> BrowserRouter (+ vercel.json rewrite)
-// HashRouter works everywhere, so it's the default until hosting is decided.
+// Hosted on GitHub Pages, which has no SPA rewrites, so the hub uses HashRouter
+// (URLs look like /my-hub/#/tool/<slug>).
 export { HashRouter as Router } from "react-router-dom";

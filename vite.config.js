@@ -4,6 +4,6 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  // Relative base works on any host with HashRouter. Set per host once hosting is decided.
-  base: './',
+  // Hosted on GitHub Pages at https://zenash03.github.io/my-hub/
+  base: '/my-hub/',
 })
