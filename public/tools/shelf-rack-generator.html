@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1/64 Shelf Rack Generator</title>
+<style>
+:root{--bg:#14171c;--panel:#1c2027;--line:#2c323c;--fg:#e6e9ee;--mut:#8b94a3;--acc:#f2b632;--ok:#4cc38a;--warn:#ff8a4c}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
+#app{display:grid;grid-template-columns:330px 1fr;height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:14px 16px 24px}
+h1{font-size:16px;margin:0 0 2px}h1 span{color:var(--acc)}.sub{color:var(--mut);font-size:12px;margin-bottom:12px}
+h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:16px 0 6px;font-weight:600}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.presets button{padding:7px 6px}
+button{background:#262b34;color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:7px 10px;cursor:pointer;font:inherit}
+button:hover{border-color:#4a5363}button.on{border-color:var(--acc);color:var(--acc)}
+button.primary{background:var(--acc);color:#1a1300;border:none;font-weight:600;width:100%;padding:10px;margin-top:4px}
+.row{display:grid;grid-template-columns:1fr 92px;align-items:center;gap:8px;margin:4px 0}
+.row label{color:#c7cdd6}.row small{color:var(--mut)}
+input[type=number],input[type=text]{width:100%;background:#12151a;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:inherit}
+input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px;justify-self:end}
+ul.checks{list-style:none;padding:0;margin:0}ul.checks li{padding:3px 0 3px 20px;position:relative}
+ul.checks li:before{position:absolute;left:0;font-weight:700}
+li.ok:before{content:"✓";color:var(--ok)}li.warn:before{content:"!";color:var(--warn)}li.warn{color:#ffc3a3}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px}.stat{background:#12151a;border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+.stat b{display:block;font-size:15px}.stat span{color:var(--mut);font-size:11px}
+.code{display:flex;gap:6px;margin-top:6px}.code input{flex:1}
+main{position:relative}canvas{display:block}
+.viewbar{position:absolute;top:12px;left:12px;display:flex;gap:6px}
+.status{position:absolute;bottom:10px;left:12px;color:var(--mut);font-size:12px}
+@media (max-width:760px){#app{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto}main{order:-1;height:55vh}aside{border-right:none}}
+</style>
+<script type="importmap">
+{"imports":{
+ "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+ "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+ "manifold-3d":"https://cdn.jsdelivr.net/npm/manifold-3d@4.0.0/manifold.js"
+}}
+</script>
+</head>
+<body>
+<div id="app">
+<aside>
+  <h1>1/64 Shelf Rack <span>Generator</span></h1>
+  <div class="sub">X-braced rack, printed on its back – no supports.</div>
+  <h2>Presets</h2>
+  <div class="presets" id="presets"></div>
+  <h2>Size (mm)</h2>
+  <div id="g-size"></div>
+  <h2>Members (mm)</h2>
+  <div id="g-mem"></div>
+  <h2>Your printer</h2>
+  <div id="g-prn"></div>
+  <h2>Printability</h2>
+  <ul class="checks" id="checks"></ul>
+  <h2>Result</h2>
+  <div class="stats" id="stats"></div>
+  <button class="primary" id="dl">Download STL</button>
+  <h2>Settings code</h2>
+  <div class="code"><input type="text" id="code" placeholder="RCK-yymm-…"><button id="copy">Copy</button><button id="load">Load</button></div>
+</aside>
+<main id="view">
+  <div class="viewbar"><button id="v-disp" class="on">Display</button><button id="v-print">Print bed</button></div>
+  <div class="status" id="status">Loading geometry engine…</div>
+</main>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import Module from "manifold-3d";
+
+// ===== 1/64 SHELF RACK BUILDER (shared by the HTML tool and the test script) =====
+// Frame = print orientation, same as the original 01_shelf_rack.stl:
+//   x = rack width, y = rack height (lies along the bed), z = rack depth (print height, back face on bed)
+const DEFAULTS = {
+  W: 33, H: 32.4, D: 11.8, levels: 4, bays: 1,
+  post: 1.4, beamH: 1.4, beamD: 0.8, deck: 0.8, deckOn: true,
+  braceW: 0.8, braceT: 0.8, minAngle: 40, slotsOn: true,
+  nozzle: 0.4, bedX: 220, bedY: 220, bedZ: 250,
+};
+
+const PRESETS = {
+  standard: { name: "Standard", W: 33, H: 32.4, levels: 4, bays: 1 },
+  long:     { name: "Long rack", W: 64.6, H: 32.4, levels: 4, bays: 2 },
+  short:    { name: "Short rack", W: 20, H: 32.4, levels: 4, bays: 1 },
+  two:      { name: "2 layer", W: 33, H: 21.4, levels: 2, bays: 1 },
+  tall:     { name: "Tall (5 layer)", W: 33, H: 42.73, levels: 5, bays: 1 },
+};
+
+function levelTops(p) {
+  const t = [];
+  for (let i = 0; i < p.levels; i++) t.push(p.beamH + i * (p.H - p.beamH) / (p.levels - 1));
+  return t;
+}
+
+function buildRack(M, p) {
+  const { Manifold, CrossSection } = M;
+  const box = (x0, y0, z0, x1, y1, z1) =>
+    Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0]);
+  const parts = [], cuts = [], info = { bays: [], warnings: [], ok: [] };
+  const { W, H, D, post, beamH, beamD, deck } = p;
+  const tops = levelTops(p);
+  const xs = []; for (let k = 0; k <= p.bays; k++) xs.push(k * (W - post) / p.bays);
+
+  // uprights (back on the bed, front on top)
+  for (const x of xs) {
+    parts.push(box(x, 0, 0, x + post, H, post));
+    parts.push(box(x, 0, D - post, x + post, H, D));
+  }
+  // levels: front + back beams, deck plate, side horizontals at every upright frame
+  for (const yt of tops) {
+    const yb = yt - beamH;
+    parts.push(box(post, yb, 0, W - post, yt, beamD));          // back beam (on bed)
+    parts.push(box(post, yb, D - beamD, W - post, yt, D));      // front beam (top)
+    if (p.deckOn) {
+      parts.push(box(post, yt - deck, 0, W - post, yt, D));     // deck plate (vertical wall when printing)
+      const c = beamH - deck;                                   // 45° chamfer under the front beam overhang
+      if (c > 0.01) {
+        const tri = [[yt - deck, D - beamD - c], [yt - deck, D - beamD + 0.01], [yb, D - beamD + 0.01]];
+        // extrude builds in local (X=y, Y=z) along Z=len; cyclic remap keeps the winding
+        parts.push(Manifold.extrude(new CrossSection([ccw(tri)]), W - 2 * post)
+          .warp(v => { const a = v[0], b = v[1], c = v[2]; v[0] = c + post; v[1] = a; v[2] = b; }));
+      }
+    }
+    for (const x of xs) parts.push(box(x, yb, post - 0.01, x + post, yt, D - post + 0.01));
+  }
+  // X bracing in every bay of every upright frame
+  const z0 = post, z1 = D - post, dz = z1 - z0;
+  const tanMin = Math.tan(p.minAngle * Math.PI / 180);
+  for (let i = 0; i < tops.length - 1; i++) {
+    const y0 = tops[i], y1 = tops[i + 1] - beamH, bayH = y1 - y0;
+    if (bayH <= 0.5) continue;
+    const n = Math.max(1, Math.ceil(bayH / (dz / tanMin) - 1e-6));
+    const cellH = bayH / n;
+    const ang = Math.atan2(dz, cellH) * 180 / Math.PI;
+    info.bays.push({ level: i + 1, bayH, n, ang });
+    for (const x of xs) {
+      const xc = x + post / 2;
+      for (let k = 0; k < n; k++) {
+        const ya = y0 + k * cellH, yb2 = ya + cellH;
+        const L = Math.hypot(cellH, dz) + 2 * p.braceW;
+        const clip = box(x - 1, ya - 0.3, z0 - 0.3, x + post + 1, yb2 + 0.3, z1 + 0.3);
+        for (const s of [1, -1]) {
+          const strut = Manifold.cube([p.braceT, L, p.braceW], true)
+            .rotate([s * ang, 0, 0])
+            .translate([xc, (ya + yb2) / 2, (z0 + z1) / 2]);
+          parts.push(strut.intersect(clip));
+        }
+      }
+    }
+  }
+  // decorative upright slots on the top (front) face
+  if (p.slotsOn) {
+    const sw = Math.min(0.5, post - 0.6), sl = 0.4, depth = 0.35, pitch = 0.8;
+    for (const x of xs) {
+      const xc = x + post / 2;
+      for (let y = beamH + 0.8; y < H - beamH - 0.4; y += pitch) {
+        if (tops.some(t => y + sl > t - beamH - 0.2 && y < t + 0.2)) continue;
+        cuts.push(box(xc - sw / 2, y, D - depth, xc + sw / 2, y + sl, D + 1));
+      }
+    }
+  }
+  let m = Manifold.union(parts);
+  if (cuts.length) m = m.subtract(Manifold.union(cuts));
+
+  // ---- printability report ----
+  const nz = p.nozzle, minWall = 2 * nz;
+  const bb = m.boundingBox();
+  const ext = [0, 1, 2].map(i => bb.max[i] - bb.min[i]);
+  info.size = ext;
+  info.volume = m.volume();
+  info.grams = info.volume / 1000 * 1.24;
+  const fitA = ext[0] <= p.bedX && ext[1] <= p.bedY, fitB = ext[1] <= p.bedX && ext[0] <= p.bedY;
+  (fitA || fitB) && ext[2] <= p.bedZ
+    ? info.ok.push(`Fits the bed (${ext[0].toFixed(1)} × ${ext[1].toFixed(1)} × ${ext[2].toFixed(1)} mm)${fitA ? "" : " – rotate 90° on the plate"}`)
+    : info.warnings.push(`Too big for a ${p.bedX}×${p.bedY}×${p.bedZ} bed`);
+  for (const [k, v] of [["Brace width", p.braceW], ["Brace thickness", p.braceT], ["Deck", p.deckOn ? deck : 9], ["Beam depth", beamD]])
+    if (v < minWall - 1e-6) info.warnings.push(`${k} ${v} mm is under 2× nozzle (${minWall} mm) – may not print`);
+  const worst = Math.min(...info.bays.map(b => b.ang), 90);
+  worst < p.minAngle - 0.5
+    ? info.warnings.push(`Brace angle ${worst.toFixed(0)}° – below ${p.minAngle}°`)
+    : info.ok.push(`All X braces ≥ ${worst.toFixed(0)}° from the bed – no supports`);
+  const span = (W - post) / p.bays - post;
+  if (!p.deckOn && span > 40) info.warnings.push(`Front beam bridges ${span.toFixed(0)} mm without the deck – turn the deck on or add a bay`);
+  if (p.deckOn) info.ok.push(`Front beams have 45° chamfers – no overhang`);
+  const maxCell = Math.max(...info.bays.map(b => b.bayH / b.n), 0);
+  maxCell > 15 ? info.warnings.push(`Top upright bridges ${maxCell.toFixed(1)} mm between braces`)
+               : info.ok.push(`Top uprights bridge ≤ ${maxCell.toFixed(1)} mm between braces`);
+  if (p.slotsOn && nz > 0.4) info.warnings.push(`Upright slots are 0.5 mm – too fine for a ${nz} mm nozzle, turn them off`);
+  return { manifold: m, info };
+}
+
+function ccw(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length]; a += x0 * y1 - x1 * y0; }
+  return a > 0 ? pts : pts.slice().reverse();
+}
+function toBinarySTL(m) {
+  const mesh = m.getMesh();
+  const np = mesh.numProp, vp = mesh.vertProperties, tv = mesh.triVerts;
+  const nt = tv.length / 3, buf = new ArrayBuffer(84 + nt * 50), dv = new DataView(buf);
+  dv.setUint32(80, nt, true);
+  let o = 84;
+  for (let t = 0; t < nt; t++) {
+    const P = [0, 1, 2].map(j => { const i = tv[3 * t + j] * np; return [vp[i], vp[i + 1], vp[i + 2]]; });
+    const u = P[1].map((v, i) => v - P[0][i]), w = P[2].map((v, i) => v - P[0][i]);
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    const l = Math.hypot(...n) || 1;
+    for (const c of n) { dv.setFloat32(o, c / l, true); o += 4; }
+    for (const p of P) for (const c of p) { dv.setFloat32(o, c, true); o += 4; }
+    o += 2;
+  }
+  return buf;
+}
+
+
+const FIELDS = {
+  "g-size": [["W","Width",0.5],["H","Height",0.1],["D","Depth",0.1],["levels","Layers",1],["bays","Bays across",1]],
+  "g-mem":  [["post","Upright",0.1],["beamH","Beam height",0.1],["beamD","Beam depth",0.1],["deck","Deck thickness",0.1],["deckOn","Solid deck","chk"],
+             ["braceW","Brace width",0.1],["braceT","Brace thickness",0.1],["minAngle","Min brace angle °",1],["slotsOn","Upright slots","chk"]],
+  "g-prn":  [["nozzle","Nozzle",0.1],["bedX","Bed X",1],["bedY","Bed Y",1],["bedZ","Bed Z",1]],
+};
+const LIMITS = { levels:[2,8], bays:[1,6], W:[8,200], H:[6,150], D:[5,60], minAngle:[30,60] };
+let P = { ...DEFAULTS, ...PRESETS.standard }, presetKey = "standard";
+delete P.name;
+
+// ---- UI ----
+const $ = id => document.getElementById(id);
+for (const [g, list] of Object.entries(FIELDS)) for (const [k, label, step] of list) {
+  const row = document.createElement("div"); row.className = "row";
+  row.innerHTML = step === "chk" ? `<label for="f-${k}">${label}</label><input type="checkbox" id="f-${k}">`
+                                 : `<label for="f-${k}">${label}</label><input type="number" id="f-${k}" step="${step}">`;
+  $(g).appendChild(row);
+  $("f-" + k).addEventListener("input", () => { readUI(); presetKey = null; markPreset(); schedule(); });
+}
+for (const [k, pr] of Object.entries(PRESETS)) {
+  const b = document.createElement("button"); b.textContent = pr.name; b.dataset.k = k;
+  b.onclick = () => { const { name, ...v } = pr; P = { ...P, ...DEFAULTS, ...v, nozzle: P.nozzle, bedX: P.bedX, bedY: P.bedY, bedZ: P.bedZ };
+    presetKey = k; writeUI(); markPreset(); rebuild(true); };
+  $("presets").appendChild(b);
+}
+function markPreset(){ document.querySelectorAll("#presets button").forEach(b => b.classList.toggle("on", b.dataset.k === presetKey)); }
+function writeUI(){ for (const list of Object.values(FIELDS)) for (const [k,,s] of list) { const el = $("f-"+k); s === "chk" ? el.checked = !!P[k] : el.value = P[k]; } }
+function readUI(){
+  for (const list of Object.values(FIELDS)) for (const [k,,s] of list) {
+    const el = $("f-"+k);
+    if (s === "chk") { P[k] = el.checked; continue; }
+    let v = parseFloat(el.value); if (!isFinite(v)) continue;
+    if (k === "levels" || k === "bays") v = Math.round(v);
+    if (LIMITS[k]) v = Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v));
+    P[k] = v;
+  }
+}
+
+// ---- 3D view ----
+const view = $("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14171c);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 5000);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(60, 120, 90); scene.add(sun);
+const mat = new THREE.MeshStandardMaterial({ color: 0x3f7fd9, roughness: .55, metalness: .1 });
+const deckMat = new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: .6 });
+let mesh = null, grid = null, mode = "disp";
+function resize(){ const r = view.getBoundingClientRect(); renderer.setSize(r.width, r.height); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize); resize();
+(function loop(){ requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+
+function show(man, fit) {
+  const m = man.getMesh(), np = m.numProp;
+  const pos = new Float32Array(m.triVerts.length * 3);
+  for (let i = 0; i < m.triVerts.length; i++) { const v = m.triVerts[i] * np;
+    const x = m.vertProperties[v], y = m.vertProperties[v+1], z = m.vertProperties[v+2];
+    if (mode === "disp") { pos[i*3] = x - P.W/2; pos[i*3+1] = y; pos[i*3+2] = z - P.D/2; }   // upright
+    else { pos[i*3] = x - P.W/2; pos[i*3+1] = z; pos[i*3+2] = -(y - P.H/2); }                   // as on the bed
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.computeVertexNormals();
+  if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); }
+  mesh = new THREE.Mesh(geo, mat); scene.add(mesh);
+  if (grid) scene.remove(grid);
+  if (mode === "print") { const s = Math.max(P.bedX, P.bedY); grid = new THREE.GridHelper(s, s / 10, 0x555f6e, 0x2a3039); scene.add(grid); }
+  else { grid = new THREE.GridHelper(Math.max(P.W, P.D) * 2.4, 12, 0x3a4250, 0x262c35); scene.add(grid); }
+  if (fit) {
+    const r = Math.max(P.W, P.H, P.D);
+    const c = mode === "disp" ? new THREE.Vector3(0, P.H / 2, 0) : new THREE.Vector3(0, P.D / 2, 0);
+    controls.target.copy(c);
+    camera.position.copy(c).add(mode === "disp" ? new THREE.Vector3(r * .9, r * .55, r * 1.6) : new THREE.Vector3(r * .9, r * 1.3, r * 1.2));
+  }
+}
+$("v-disp").onclick = () => { mode = "disp"; $("v-disp").classList.add("on"); $("v-print").classList.remove("on"); rebuild(true); };
+$("v-print").onclick = () => { mode = "print"; $("v-print").classList.add("on"); $("v-disp").classList.remove("on"); rebuild(true); };
+
+// ---- build ----
+let M = null, current = null, timer = 0, lastSize = "";
+function schedule(){ clearTimeout(timer); timer = setTimeout(() => rebuild(false), 120); }
+function rebuild(forceFit) {
+  if (!M) return;
+  const t = performance.now();
+  let res;
+  try { res = buildRack(M, P); } catch (e) { $("status").textContent = "Error: " + e.message; return; }
+  if (current) current.delete?.();
+  current = res.manifold;
+  const sz = [P.W, P.H, P.D, mode].join();
+  show(current, forceFit || sz !== lastSize && !lastSize); lastSize = sz;
+  const I = res.info;
+  $("checks").innerHTML = I.warnings.map(w => `<li class="warn">${w}</li>`).join("") + I.ok.map(w => `<li class="ok">${w}</li>`).join("");
+  const cells = I.bays.map(b => b.n).reduce((a, b) => a + b, 0);
+  $("stats").innerHTML = [
+    [`${I.size.map(v => v.toFixed(1)).join(" × ")}`, "W × H × print height"],
+    [`${I.grams.toFixed(1)} g`, "PLA, 100% infill"],
+    [`${(P.H * 64 / 1000).toFixed(1)} m`, "real height @1/64"],
+    [`${cells * (P.bays + 1)} X`, "brace cells"],
+  ].map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join("");
+  $("status").textContent = `${current.numTri()} triangles · watertight · ${(performance.now() - t).toFixed(0)} ms`;
+  $("code").value = makeCode();
+}
+$("dl").onclick = () => {
+  if (!current) return;
+  const blob = new Blob([toBinarySTL(current)], { type: "model/stl" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `shelf_rack_${presetKey || "custom"}_${P.W}x${P.H}x${P.D}_${P.levels}L.stl`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+// ---- settings code: RCK-yymm-<data> ----
+function yymm(){ const d = new Date(); return String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, "0"); }
+function makeCode(){
+  const diff = {}; for (const k in DEFAULTS) if (P[k] !== DEFAULTS[k]) diff[k] = P[k];
+  return `RCK-${yymm()}-` + btoa(JSON.stringify(diff)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+$("copy").onclick = () => { navigator.clipboard?.writeText($("code").value); $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy", 1200); };
+$("load").onclick = () => {
+  try {
+    const m = $("code").value.trim().match(/^RCK-\d{4}-(.*)$/); if (!m) throw 0;
+    const s = m[1].replace(/-/g, "+").replace(/_/g, "/");
+    const v = JSON.parse(atob(s + "===".slice((s.length + 3) % 4)));
+    P = { ...DEFAULTS }; for (const k in v) if (k in DEFAULTS) P[k] = v[k];
+    presetKey = null; writeUI(); markPreset(); rebuild(true);
+  } catch { $("status").textContent = "That settings code could not be read"; }
+};
+
+writeUI(); markPreset();
+Module().then(w => { w.setup(); M = w; rebuild(true); })
+  .catch(e => $("status").textContent = "Could not load the geometry engine (needs internet): " + e.message);
+</script>
+</body>
+</html>
