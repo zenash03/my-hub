@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1/64 Electrical Box &amp; Conduit Generator</title>
+<style>
+:root{--bg:#14171c;--panel:#1c2027;--line:#2c323c;--fg:#e6e9ee;--mut:#8b94a3;--acc:#f2b632;--ok:#4cc38a;--warn:#ff8a4c;--sel:#4da3ff}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
+#app{display:grid;grid-template-columns:330px 1fr;height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:14px 16px 24px}
+h1{font-size:16px;margin:0 0 2px}h1 span{color:var(--acc)}.sub{color:var(--mut);font-size:12px;margin-bottom:8px}
+h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:16px 0 6px;font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button{background:#262b34;color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:7px 8px;cursor:pointer;font:inherit}
+button:hover{border-color:#4a5363}button.on{border-color:var(--acc);color:var(--acc)}
+button.primary{background:var(--acc);color:#1a1300;border:none;font-weight:600;width:100%;padding:10px;margin-top:8px}
+button.danger{color:#ff9d8a}
+.row{display:grid;grid-template-columns:1fr 104px;align-items:center;gap:8px;margin:4px 0}.row label{color:#c7cdd6}
+input[type=number],input[type=text],select{width:100%;background:#12151a;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:inherit}
+input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px;justify-self:end}
+.note{color:var(--mut);font-size:12px;margin:4px 0}
+#props .empty{color:var(--mut);font-size:12px}
+ul.checks{list-style:none;padding:0;margin:0}ul.checks li{padding:3px 0 3px 20px;position:relative}
+ul.checks li:before{position:absolute;left:0;font-weight:700}li.ok:before{content:"✓";color:var(--ok)}li.warn:before{content:"!";color:var(--warn)}li.warn{color:#ffc3a3}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px}.stat{background:#12151a;border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+.stat b{display:block;font-size:15px}.stat span{color:var(--mut);font-size:11px}
+.code{display:flex;gap:6px;margin-top:6px}.code input{flex:1}
+main{position:relative;overflow:hidden}
+#c2d,#v3d{position:absolute;inset:0}#c2d{cursor:crosshair}#v3d{display:none}
+.topbar{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;pointer-events:none}
+.topbar>*{pointer-events:auto}.sp{flex:1}
+.tools{display:flex;gap:4px;background:#1c2027cc;border:1px solid var(--line);border-radius:9px;padding:4px}
+.tools button{padding:6px 9px;font-size:12px}
+.hint{position:absolute;bottom:10px;left:12px;right:12px;color:var(--mut);font-size:12px;pointer-events:none}
+@media (max-width:820px){#app{grid-template-columns:1fr;grid-template-rows:60vh auto;height:auto}main{order:-1;height:60vh}}
+</style>
+<script type="importmap">
+{"imports":{
+ "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+ "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+ "manifold-3d":"https://cdn.jsdelivr.net/npm/manifold-3d@4.0.0/manifold.js"
+}}
+</script>
+</head>
+<body>
+<div id="app">
+<aside>
+  <h1>1/64 Electrical Box <span>&amp; Conduit</span></h1>
+  <div class="sub">Draw conduit runs, drop boxes, export one STL. Prints flat – no supports.</div>
+  <h2>Templates</h2>
+  <div class="grid2" id="templates"></div>
+  <h2>Selected</h2>
+  <div id="props"></div>
+  <h2>Wall piece</h2>
+  <div id="wallprops"></div>
+  <h2>Printability</h2>
+  <ul class="checks" id="checks"></ul>
+  <h2>Result</h2>
+  <div class="stats" id="stats"></div>
+  <button class="primary" id="dl">Download STL</button>
+  <div class="grid2" style="margin-top:6px"><button id="savejson">Save layout (.json)</button><button id="loadjson">Open layout…</button></div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <h2>Settings code</h2>
+  <div class="code"><input type="text" id="code" placeholder="ELB-yymm-…"><button id="copy">Copy</button><button id="load">Load</button></div>
+  <h2>Printer</h2>
+  <div id="prnprops"></div>
+</aside>
+<main id="main">
+  <canvas id="c2d"></canvas>
+  <div id="v3d"></div>
+  <div class="topbar">
+    <div class="tools" id="tools">
+      <button data-t="select" class="on" title="V">Select</button>
+      <button data-t="line" title="L">Draw conduit</button>
+      <button data-t="box:panel">+ Panel</button>
+      <button data-t="box:junction">+ Junction</button>
+      <button data-t="box:breaker">+ Breaker</button>
+      <button data-t="box:pullbox">+ Pull box</button>
+    </div>
+    <div class="tools"><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button><button id="fit">Fit</button></div>
+    <span class="sp"></span>
+    <div class="tools"><button id="tab2d" class="on">2D edit</button><button id="tab3d">3D preview</button><button id="tabbed">Print bed</button></div>
+  </div>
+  <div class="hint" id="hint"></div>
+</main>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import Module from "manifold-3d";
+
+// ===== 1/64 ELECTRICAL BOX + CONDUIT BUILDER =====
+// Wall coordinates in mm: x right, y up (origin = bottom-left of the wall piece). z = out of the wall.
+// Everything prints flat with the back on the bed.
+const BOX_TYPES = {
+  panel:    { name: "Panel (sign)",   w: 13, h: 19, d: 2.0, sign: "rect", side: "right" },
+  junction: { name: "Junction box",   w: 9,  h: 7.5, d: 2.2, sign: "tri", side: "none" },
+  breaker:  { name: "Breaker panel",  w: 14, h: 19, d: 2.0, sign: "rect", side: "left" },
+  pullbox:  { name: "Pull box",       w: 6,  h: 10, d: 1.8, sign: "none", side: "none" },
+};
+const LINE_DEFAULT = { count: 1, gap: 2.2, dia: 1.4, profile: "round", straps: true, strapPitch: 12 };
+const GLOBAL_DEFAULT = { backing: false, backingT: 0.6, margin: 2, nozzle: 0.4, layer: 0.2, bedX: 220, bedY: 220, bedZ: 250, segs: 16 };
+
+let _id = 1;
+const B = (type, x, y, o = {}) => ({ id: _id++, kind: "box", type, x, y, ...BOX_TYPES[type], ...o, name: undefined });
+const L = (pts, o = {}) => ({ id: _id++, kind: "line", pts, ...LINE_DEFAULT, ...o });
+function makeTemplates() {
+  return {
+    danger: { name: "Danger panel", wall: { w: 160, h: 70 }, items: [
+      L([[0, 62], [160, 62]]),
+      L([[8, 62], [8, 28], [30, 28]]),
+      L([[36.5, 62], [36.5, 37]]),
+      L([[58.5, 62], [58.5, 36]], { count: 2 }),
+      L([[58.5, 14], [58.5, 0]]),
+      L([[97, 62], [97, 0]], { count: 2 }),
+      L([[101, 48], [128, 48], [128, 62]]),
+      B("panel", 30, 18, { side: "none" }), B("panel", 52, 14, { h: 22 }), B("junction", 92, 44, { w: 10, h: 8 }),
+    ]},
+    corridor: { name: "Corridor", wall: { w: 200, h: 60 }, items: [
+      L([[0, 52], [200, 52]]),
+      L([[0, 40], [55, 40], [55, 52]]),
+      L([[76, 52], [76, 32]]),
+      L([[96.5, 52], [96.5, 33]], { count: 2 }),
+      L([[144.5, 52], [144.5, 0]], { count: 2 }),
+      L([[175, 52], [175, 0]]),
+      B("panel", 70, 14, { h: 18, side: "none" }), B("panel", 90, 12, { h: 21 }), B("junction", 140, 40),
+    ]},
+    liftbay: { name: "Lift bay", wall: { w: 180, h: 70 }, items: [
+      L([[0, 62], [180, 62]]),
+      L([[0, 8], [180, 8]]),
+      L([[15, 62], [15, 8]], { count: 2 }),
+      L([[52.5, 62], [52.5, 34]]),
+      L([[77.5, 62], [77.5, 34]]),
+      L([[105, 62], [105, 8]]),
+      B("junction", 10, 44, { w: 10, h: 8 }), B("panel", 45, 14, { w: 15, h: 20, side: "none" }), B("breaker", 70, 14, { w: 15, h: 20 }),
+    ]},
+    twin: { name: "Twin cabinets", wall: { w: 120, h: 70 }, items: [
+      L([[0, 62], [120, 62]]),
+      L([[28, 36], [28, 62]], { count: 2 }),
+      L([[53, 36], [53, 62]]),
+      L([[83, 0], [83, 62]]),
+      L([[53, 10], [53, 0]]),
+      B("panel", 20, 10, { w: 16, h: 26, side: "none" }), B("panel", 45, 10, { w: 16, h: 26, side: "left" }), B("pullbox", 80, 34),
+    ]},
+    longrun: { name: "Long run", wall: { w: 200, h: 60 }, items: [
+      L([[0, 52], [200, 52]]),
+      L([[0, 34], [40, 34], [40, 0]]),
+      L([[29.5, 52], [29.5, 43]]),
+      L([[29.5, 36], [29.5, 0]]),
+      L([[61.5, 52], [61.5, 32]]),
+      L([[85, 52], [85, 32]], { count: 2 }),
+      L([[92, 40], [140, 40], [140, 52]]),
+      B("junction", 25, 36), B("breaker", 55, 12, { w: 13, h: 20 }), B("panel", 78, 12, { w: 14, h: 20 }),
+    ]},
+  };
+}
+
+// offset a polyline sideways by d (miter joins)
+function offsetPolyline(pts, d) {
+  if (!d) return pts.map(p => [...p]);
+  const n = pts.length, out = [];
+  const nrm = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; };
+  for (let i = 0; i < n; i++) {
+    const n0 = i > 0 ? nrm(pts[i - 1], pts[i]) : null, n1 = i < n - 1 ? nrm(pts[i], pts[i + 1]) : null;
+    let m;
+    if (!n0) m = n1; else if (!n1) m = n0;
+    else {
+      const sx = n0[0] + n1[0], sy = n0[1] + n1[1], sl = Math.hypot(sx, sy);
+      if (sl < 1e-6) m = n1; else { const c = (sx * n0[0] + sy * n0[1]) / sl; const k = 1 / Math.max(c, 0.25); m = [sx / sl * k, sy / sl * k]; }
+    }
+    out.push([pts[i][0] + m[0] * d, pts[i][1] + m[1] * d]);
+  }
+  return out;
+}
+
+function signSize(b) {
+  if (b.type === "panel") return [b.w - 2.4, b.h - 2.4];
+  if (b.type === "breaker") return [b.w - 3.0, 3.0];
+  if (b.type === "junction") { const s = Math.min(b.w - 2.6, (b.h - 2.6) / 0.866); return [s, s * 0.866]; }
+  return null;
+}
+
+function buildLayout(M, lay) {
+  const { Manifold, CrossSection } = M;
+  const g = { ...GLOBAL_DEFAULT, ...(lay.global || {}) };
+  const box = (x0, y0, z0, x1, y1, z1) => Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0]);
+  const segs = g.segs;
+  const add = [], cut = [], info = { warnings: [], ok: [], nLines: 0, nBoxes: 0, length: 0 };
+  const hemiCache = {};
+  const hemi = r => hemiCache[r] ||= Manifold.sphere(r, segs).trimByPlane([0, 0, 1], 0);
+
+  for (const it of lay.items) {
+    if (it.kind === "line" && it.pts.length >= 2) {
+      info.nLines++;
+      const r = it.dia / 2, w = it.dia, h = it.profile === "round" ? r : it.dia * 0.75;
+      for (let k = 0; k < it.count; k++) {
+        const pts = offsetPolyline(it.pts, (k - (it.count - 1) / 2) * it.gap);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [a, b] = [pts[i], pts[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (len < 0.05) continue;
+          info.length += len;
+          if (it.profile === "round") {
+            const s = hemi(r);
+            add.push(Manifold.hull([s.translate([a[0], a[1], 0]), s.translate([b[0], b[1], 0])]));
+          } else {
+            const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+            add.push(Manifold.cube([len, w, h]).translate([0, -w / 2, 0]).rotate([0, 0, ang]).translate([a[0], a[1], 0]));
+            add.push(Manifold.cylinder(h, w / 2, w / 2, segs).translate([b[0], b[1], 0]));
+            if (i === 0) add.push(Manifold.cylinder(h, w / 2, w / 2, segs).translate([a[0], a[1], 0]));
+          }
+        }
+      }
+      // straps across the whole bundle, kept clear of bends
+      if (it.straps) {
+        const span = (it.count - 1) * it.gap + w + 0.8, sl = 0.7, sh = h + 0.25;
+        for (let i = 0; i < it.pts.length - 1; i++) {
+          const [a, b] = [it.pts[i], it.pts[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          const clear = span / 2 + 1;
+          const usable = len - 2 * clear; if (usable < 0) continue;
+          const n = Math.max(1, Math.round(usable / it.strapPitch) + 1);
+          const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+          for (let j = 0; j < n; j++) {
+            const t = n === 1 ? len / 2 : clear + usable * j / (n - 1);
+            const p = [a[0] + (b[0] - a[0]) * t / len, a[1] + (b[1] - a[1]) * t / len];
+            add.push(Manifold.cube([sl, span, sh], true).translate([0, 0, sh / 2]).rotate([0, 0, ang]).translate([p[0], p[1], 0]));
+          }
+        }
+      }
+    }
+    if (it.kind === "box") {
+      info.nBoxes++;
+      const { x, y, w, h, d } = it;
+      add.push(box(x, y, 0, x + w, y + h, d));
+      if (it.side === "left" || it.side === "right") {
+        const sx = it.side === "left" ? x - 0.9 : x + w;
+        add.push(box(sx, y - 0.5, 0, sx + 0.9, y + h + 0.5, d + 0.3));
+      }
+      const pk = 0.4;
+      if (it.type === "panel" && it.sign !== "none") {
+        cut.push(box(x + 1.2, y + 1.2, d - pk, x + w - 1.2, y + h - 1.2, d + 1));
+      } else if (it.type === "junction" || it.type === "pullbox") {
+        const m = it.type === "junction" ? 0.6 : 0.5;
+        add.push(box(x + m, y + m, d - 0.01, x + w - m, y + h - m, d + 0.3));         // raised lid
+        if (it.type === "junction" && it.sign === "tri") {
+          const [s, th] = signSize(it), cx = x + w / 2, cy = y + h / 2 - th / 2;
+          const tri = new CrossSection([[[cx - s / 2, cy], [cx + s / 2, cy], [cx, cy + th]]]);
+          cut.push(Manifold.extrude(tri, pk + 1).translate([0, 0, d + 0.3 - pk]));
+        }
+        if (it.type === "pullbox") for (const sy of [y + 1.4, y + h - 1.4])
+          add.push(Manifold.cylinder(0.3, 0.45, 0.45, 12).translate([x + w / 2, sy, d + 0.29]));
+      } else if (it.type === "breaker") {
+        cut.push(box(x + 1.0, y + 1.0, d - 0.3, x + w - 1.0, y + h - 1.0, d + 1));      // door recess
+        if (it.sign !== "none") cut.push(box(x + 1.5, y + h - 1.5 - 3.0, d - 0.3 - pk, x + w - 1.5, y + h - 1.5, d + 1));
+        const cols = Math.max(1, Math.floor((w - 3) / 3)), rows = Math.max(1, Math.floor((h - 7) / 4.5));
+        const cw = (w - 3) / cols, rh = (h - 7) / rows;
+        for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+          const cx = x + 1.5 + cw * (c + 0.5), cy = y + 1.5 + rh * (r + 0.5);
+          add.push(box(cx - 0.8, cy - 1.2, d - 0.31, cx + 0.8, cy + 1.2, d + 0.2));
+        }
+      }
+    }
+  }
+  if (!add.length) return { manifold: null, info };
+  let m = Manifold.union(add);
+  if (cut.length) m = m.subtract(Manifold.union(cut));
+  // clip to the wall rectangle (lines may run off the edge), optional backing plate
+  m = m.intersect(box(0, 0, -1, lay.wall.w, lay.wall.h, 50));
+  if (g.backing) m = m.translate([0, 0, g.backingT]).add(box(0, 0, 0, lay.wall.w, lay.wall.h, g.backingT));
+
+  // ---- printability ----
+  const bb = m.boundingBox(), ext = [0, 1, 2].map(i => bb.max[i] - bb.min[i]);
+  info.size = ext; info.volume = m.volume(); info.grams = info.volume / 1000 * 1.24;
+  info.parts = m.decompose().length;
+  const fitA = ext[0] <= g.bedX && ext[1] <= g.bedY, fitB = ext[1] <= g.bedX && ext[0] <= g.bedY;
+  (fitA || fitB) ? info.ok.push(`Fits the bed (${ext[0].toFixed(0)} × ${ext[1].toFixed(0)} mm)${fitA ? "" : " – rotate 90°"}`)
+                 : info.warnings.push(`Bigger than your ${g.bedX}×${g.bedY} bed – shrink the wall or split it`);
+  info.ok.push("Flat back, everything grows upward – no supports");
+  const minWall = 2 * g.nozzle;
+  const lines = lay.items.filter(i => i.kind === "line");
+  const thin = lines.filter(l => l.dia < minWall - 1e-6);
+  thin.length ? info.warnings.push(`${thin.length} conduit(s) under ${minWall} mm wide – too thin for a ${g.nozzle} mm nozzle`)
+              : lines.length && info.ok.push(`Conduits ≥ ${minWall} mm wide`);
+  const low = lines.filter(l => (l.profile === "round" ? l.dia / 2 : l.dia * 0.75) < 3 * g.layer - 1e-6);
+  if (low.length) info.warnings.push(`${low.length} conduit(s) lower than 3 layers – increase diameter`);
+  const merge = lines.filter(l => l.count > 1 && l.gap < l.dia);
+  if (merge.length) info.warnings.push(`${merge.length} bundle(s) with gap < diameter – conduits will fuse`);
+  for (const b of lay.items.filter(i => i.kind === "box"))
+    if (b.w < 4 || b.h < 4) info.warnings.push(`Box at (${b.x}, ${b.y}) is very small`);
+  if (g.backing) info.ok.push(`Backing plate ${g.backingT} mm keeps everything as one piece`);
+  else if (info.parts > 1) info.ok.push(`${info.parts} separate pieces on one plate – glue each to the wall`);
+  return { manifold: m, info };
+}
+
+function toBinarySTL(m) {
+  const mesh = m.getMesh(), np = mesh.numProp, vp = mesh.vertProperties, tv = mesh.triVerts;
+  const nt = tv.length / 3, buf = new ArrayBuffer(84 + nt * 50), dv = new DataView(buf);
+  dv.setUint32(80, nt, true); let o = 84;
+  for (let t = 0; t < nt; t++) {
+    const P = [0, 1, 2].map(j => { const i = tv[3 * t + j] * np; return [vp[i], vp[i + 1], vp[i + 2]]; });
+    const u = P[1].map((v, i) => v - P[0][i]), w = P[2].map((v, i) => v - P[0][i]);
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    const l = Math.hypot(...n) || 1;
+    for (const c of n) { dv.setFloat32(o, c / l, true); o += 4; }
+    for (const q of P) for (const c of q) { dv.setFloat32(o, c, true); o += 4; }
+    o += 2;
+  }
+  return buf;
+}
+
+
+const $ = id => document.getElementById(id);
+const clone = o => JSON.parse(JSON.stringify(o));
+const TEMPLATES = makeTemplates();
+let lay = clone(TEMPLATES.danger); lay.global = { ...GLOBAL_DEFAULT };
+let nextId = 1000, sel = null, tool = "select", draft = null, lineStyle = { ...LINE_DEFAULT };
+const SNAP = 0.5;
+
+// ================= history =================
+let hist = [], fut = [];
+function commit(){ hist.push(JSON.stringify(lay)); if (hist.length > 80) hist.shift(); fut = []; changed(); }
+function undo(){ if (!hist.length) return; fut.push(JSON.stringify(lay)); lay = JSON.parse(hist.pop()); sel = null; changed(); }
+function redo(){ if (!fut.length) return; hist.push(JSON.stringify(lay)); lay = JSON.parse(fut.pop()); sel = null; changed(); }
+$("undo").onclick = undo; $("redo").onclick = redo;
+function changed(){ renderProps(); renderWall(); draw(); schedule(); save(); }
+function save(){ try { localStorage.setItem("elb-layout", JSON.stringify(lay)); } catch {} }
+
+// ================= templates =================
+for (const [k, t] of Object.entries(TEMPLATES)) {
+  const b = document.createElement("button"); b.textContent = t.name;
+  b.onclick = () => { hist.push(JSON.stringify(lay)); const g = lay.global; lay = clone(t); lay.global = g; sel = null; fit(); changed(); };
+  $("templates").appendChild(b);
+}
+
+// ================= 2D editor =================
+const cv = $("c2d"), ctx = cv.getContext("2d");
+let S = 4, OX = 40, OY = 400, dpr = 1;
+const toS = (x, y) => [OX + x * S, OY - y * S];
+const toW = (sx, sy) => [(sx - OX) / S, (OY - sy) / S];
+const snap = v => Math.round(v / SNAP) * SNAP;
+function resize2d(){ const r = $("main").getBoundingClientRect(); dpr = devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr; cv.style.width = r.width + "px"; cv.style.height = r.height + "px"; draw(); }
+function fit(){ const r = $("main").getBoundingClientRect();
+  S = Math.min((r.width - 80) / lay.wall.w, (r.height - 130) / lay.wall.h);
+  OX = (r.width - lay.wall.w * S) / 2; OY = 70 + lay.wall.h * S + (r.height - 130 - lay.wall.h * S) / 2; draw(); }
+$("fit").onclick = fit;
+
+function linePaths(l){ const out = []; for (let k = 0; k < l.count; k++) out.push(offsetPolyline(l.pts, (k - (l.count - 1) / 2) * l.gap)); return out; }
+function draw(){
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = cv.width / dpr, H = cv.height / dpr;
+  ctx.fillStyle = "#14171c"; ctx.fillRect(0, 0, W, H);
+  // wall
+  const [wx, wy] = toS(0, lay.wall.h);
+  ctx.fillStyle = "#8f9398"; ctx.fillRect(wx, wy, lay.wall.w * S, lay.wall.h * S);
+  // grid (5 mm / 10 mm)
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= lay.wall.w; x += 5) { const [sx] = toS(x, 0); ctx.strokeStyle = x % 10 ? "#9a9ea3" : "#a6aaaf"; ctx.beginPath(); ctx.moveTo(sx, wy); ctx.lineTo(sx, wy + lay.wall.h * S); ctx.stroke(); }
+  for (let y = 0; y <= lay.wall.h; y += 5) { const [, sy] = toS(0, y); ctx.strokeStyle = y % 10 ? "#9a9ea3" : "#a6aaaf"; ctx.beginPath(); ctx.moveTo(wx, sy); ctx.lineTo(wx + lay.wall.w * S, sy); ctx.stroke(); }
+  ctx.strokeStyle = "#d0d4d8"; ctx.lineWidth = 1.5; ctx.strokeRect(wx, wy, lay.wall.w * S, lay.wall.h * S);
+  ctx.fillStyle = "#8b94a3"; ctx.font = "12px system-ui";
+  ctx.fillText(`${lay.wall.w} × ${lay.wall.h} mm  (${(lay.wall.w * .064).toFixed(1)} × ${(lay.wall.h * .064).toFixed(1)} m)`, wx, wy - 8);
+  ctx.save(); ctx.beginPath(); ctx.rect(wx, wy, lay.wall.w * S, lay.wall.h * S); ctx.clip();
+  // lines
+  for (const l of lay.items.filter(i => i.kind === "line")) {
+    const isSel = sel === l.id;
+    for (const p of linePaths(l)) {
+      ctx.lineCap = l.profile === "round" ? "round" : "square"; ctx.lineJoin = "round";
+      ctx.strokeStyle = "#3b4048"; ctx.lineWidth = l.dia * S + 2; path(p); ctx.stroke();
+      ctx.strokeStyle = isSel ? "#7fb6ff" : "#5c6470"; ctx.lineWidth = l.dia * S; path(p); ctx.stroke();
+    }
+    if (l.straps) { ctx.fillStyle = "#2c3138"; for (const s of strapPositions(l)) {
+      ctx.save(); const [sx, sy] = toS(s.p[0], s.p[1]); ctx.translate(sx, sy); ctx.rotate(-s.ang);
+      ctx.fillRect(-0.35 * S, -s.span / 2 * S, 0.7 * S, s.span * S); ctx.restore(); } }
+  }
+  // boxes
+  for (const b of lay.items.filter(i => i.kind === "box")) {
+    const isSel = sel === b.id, [x0, y0] = toS(b.x, b.y + b.h);
+    if (b.side === "left" || b.side === "right") { const sx = b.side === "left" ? b.x - 0.9 : b.x + b.w; const [a, c] = toS(sx, b.y + b.h + 0.5);
+      ctx.fillStyle = "#3d434c"; ctx.fillRect(a, c, 0.9 * S, (b.h + 1) * S); }
+    ctx.fillStyle = "#4a5160"; ctx.fillRect(x0, y0, b.w * S, b.h * S);
+    ctx.strokeStyle = isSel ? "#4da3ff" : "#2a2f37"; ctx.lineWidth = isSel ? 2.5 : 1.5; ctx.strokeRect(x0, y0, b.w * S, b.h * S);
+    const ss = signSize(b);
+    if (b.sign !== "none" && ss) {
+      ctx.fillStyle = b.type === "breaker" ? "#d9dde3" : "#f2c230";
+      if (b.type === "junction") { const cx = b.x + b.w / 2, cy = b.y + b.h / 2 - ss[1] / 2;
+        ctx.beginPath(); ctx.moveTo(...toS(cx - ss[0] / 2, cy)); ctx.lineTo(...toS(cx + ss[0] / 2, cy)); ctx.lineTo(...toS(cx, cy + ss[1])); ctx.closePath(); ctx.fill(); }
+      else if (b.type === "panel") { const [a, c] = toS(b.x + 1.2, b.y + b.h - 1.2); ctx.fillRect(a, c, ss[0] * S, ss[1] * S); }
+      else { const [a, c] = toS(b.x + 1.5, b.y + b.h - 1.5); ctx.fillRect(a, c, ss[0] * S, ss[1] * S); }
+    }
+    if (b.type === "breaker") { ctx.fillStyle = "#2a2f37"; const cols = Math.max(1, Math.floor((b.w - 3) / 3)), rows = Math.max(1, Math.floor((b.h - 7) / 4.5));
+      for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) { const cx = b.x + 1.5 + (b.w - 3) / cols * (c + .5), cy = b.y + 1.5 + (b.h - 7) / rows * (r + .5);
+        const [a, d] = toS(cx - .8, cy + 1.2); ctx.fillRect(a, d, 1.6 * S, 2.4 * S); } }
+  }
+  ctx.restore();
+  // selected line handles
+  const sl = selItem(); if (sl && sl.kind === "line") for (const p of sl.pts) { const [sx, sy] = toS(...p);
+    ctx.fillStyle = "#fff"; ctx.strokeStyle = "#4da3ff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fill(); ctx.stroke(); }
+  // draft line
+  if (draft) { ctx.strokeStyle = "#f2b632"; ctx.lineWidth = Math.max(2, lineStyle.dia * S); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    path([...draft.pts, draft.cur]); ctx.stroke();
+    for (const p of draft.pts) { const [sx, sy] = toS(...p); ctx.fillStyle = "#f2b632"; ctx.beginPath(); ctx.arc(sx, sy, 4, 0, 7); ctx.fill(); } }
+  if (hover && (tool === "line" || tool.startsWith("box"))) { const [sx, sy] = toS(...hover);
+    ctx.strokeStyle = "#f2b632"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx - 8, sy); ctx.lineTo(sx + 8, sy); ctx.moveTo(sx, sy - 8); ctx.lineTo(sx, sy + 8); ctx.stroke();
+    ctx.fillStyle = "#f2b632"; ctx.fillText(`${hover[0]}, ${hover[1]}`, sx + 10, sy - 10); }
+}
+function path(p){ ctx.beginPath(); p.forEach((q, i) => { const [x, y] = toS(...q); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); }
+function strapPositions(l){
+  const out = [], span = (l.count - 1) * l.gap + l.dia + 0.8;
+  for (let i = 0; i < l.pts.length - 1; i++) { const [a, b] = [l.pts[i], l.pts[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const clear = span / 2 + 1, usable = len - 2 * clear; if (usable < 0) continue;
+    const n = Math.max(1, Math.round(usable / l.strapPitch) + 1), ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    for (let j = 0; j < n; j++) { const t = n === 1 ? len / 2 : clear + usable * j / (n - 1);
+      out.push({ p: [a[0] + (b[0] - a[0]) * t / len, a[1] + (b[1] - a[1]) * t / len], ang, span }); } }
+  return out;
+}
+const selItem = () => lay.items.find(i => i.id === sel);
+
+// ---- hit testing & snapping ----
+function distSeg(p, a, b){ const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
+function hit(p){
+  const tol = 6 / S;
+  for (const it of [...lay.items].reverse()) {
+    if (it.kind === "box" && p[0] >= it.x && p[0] <= it.x + it.w && p[1] >= it.y && p[1] <= it.y + it.h) return it;
+    if (it.kind === "line") { const half = ((it.count - 1) * it.gap + it.dia) / 2 + tol;
+      for (let i = 0; i < it.pts.length - 1; i++) if (distSeg(p, it.pts[i], it.pts[i + 1]) <= half) return it; }
+  }
+  return null;
+}
+function snapPoint(raw, prev, free){
+  let p = [snap(raw[0]), snap(raw[1])];
+  // magnet to existing vertices / box edge centres
+  const tol = 8 / S; let best = null, bd = tol;
+  for (const it of lay.items) {
+    const cand = it.kind === "line" ? it.pts : [[it.x + it.w / 2, it.y], [it.x + it.w / 2, it.y + it.h], [it.x, it.y + it.h / 2], [it.x + it.w, it.y + it.h / 2]];
+    for (const c of cand) { const d = Math.hypot(c[0] - raw[0], c[1] - raw[1]); if (d < bd) { bd = d; best = c; } }
+  }
+  if (best) p = [...best];
+  if (prev && !free) { Math.abs(p[0] - prev[0]) >= Math.abs(p[1] - prev[1]) ? p[1] = prev[1] : p[0] = prev[0]; }
+  return p.map(v => +v.toFixed(2));
+}
+
+// ---- pointer handling ----
+let drag = null, hover = null, pan = null;
+const evW = e => { const r = cv.getBoundingClientRect(); return toW(e.clientX - r.left, e.clientY - r.top); };
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId);
+  if (e.button === 1 || e.button === 2 && tool !== "select" || e.button === 0 && spaceDown) { pan = { x: e.clientX, y: e.clientY, ox: OX, oy: OY }; return; }
+  const p = evW(e);
+  if (tool === "line") {
+    if (e.button === 2) { finishDraft(); return; }
+    const q = snapPoint(p, draft?.pts.at(-1), e.shiftKey);
+    if (!draft) draft = { pts: [q], cur: q };
+    else if (Math.hypot(q[0] - draft.pts.at(-1)[0], q[1] - draft.pts.at(-1)[1]) > 0.2) draft.pts.push(q);
+    draw(); return;
+  }
+  if (tool.startsWith("box:")) {
+    const type = tool.slice(4), d = BOX_TYPES[type], q = snapPoint(p, null, true);
+    const b = { id: nextId++, kind: "box", type, x: snap(q[0] - d.w / 2), y: snap(q[1] - d.h / 2), w: d.w, h: d.h, d: d.d, sign: d.sign, side: d.side };
+    hist.push(JSON.stringify(lay)); fut = []; lay.items.push(b); sel = b.id; setTool("select"); changed(); return;
+  }
+  // select tool
+  const sl = selItem();
+  if (sl && sl.kind === "line") {
+    const vi = sl.pts.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 7 / S);
+    if (vi >= 0) {
+      if (e.button === 2) { if (sl.pts.length > 2) { hist.push(JSON.stringify(lay)); fut = []; sl.pts.splice(vi, 1); changed(); } return; }
+      drag = { kind: "vertex", it: sl, i: vi, before: JSON.stringify(lay) }; return;
+    }
+  }
+  const h = hit(p); sel = h?.id ?? null; renderProps(); draw();
+  if (h) drag = { kind: "move", it: h, start: p, orig: clone(h), before: JSON.stringify(lay) };
+});
+cv.addEventListener("pointermove", e => {
+  if (pan) { OX = pan.ox + e.clientX - pan.x; OY = pan.oy + e.clientY - pan.y; draw(); return; }
+  const p = evW(e);
+  hover = tool === "select" ? null : snapPoint(p, draft?.pts.at(-1), e.shiftKey || !draft);
+  if (draft) draft.cur = snapPoint(p, draft.pts.at(-1), e.shiftKey);
+  if (drag?.kind === "vertex") { const it = drag.it, i = drag.i, nb = it.pts[i - 1] || it.pts[i + 1];
+    it.pts[i] = snapPoint(p, e.shiftKey ? null : nb, e.shiftKey); drag.moved = true; draw(); }
+  else if (drag?.kind === "move") {
+    const dx = snap(p[0] - drag.start[0]), dy = snap(p[1] - drag.start[1]);
+    if (drag.it.kind === "box") { drag.it.x = +(drag.orig.x + dx).toFixed(2); drag.it.y = +(drag.orig.y + dy).toFixed(2); }
+    else drag.it.pts = drag.orig.pts.map(q => [+(q[0] + dx).toFixed(2), +(q[1] + dy).toFixed(2)]);
+    drag.moved = drag.moved || dx || dy; renderProps(); draw();
+  } else draw();
+  hint();
+});
+cv.addEventListener("pointerup", () => {
+  pan = null;
+  if (drag?.moved) { hist.push(drag.before); fut = []; changed(); }
+  drag = null;
+});
+cv.addEventListener("dblclick", e => {
+  const p = evW(e);
+  if (tool === "line") { if (draft && draft.pts.length > 2) draft.pts.pop(); finishDraft(); return; }
+  const sl = selItem();
+  if (tool === "select" && sl?.kind === "line") {               // insert a bend point
+    for (let i = 0; i < sl.pts.length - 1; i++) if (distSeg(p, sl.pts[i], sl.pts[i + 1]) < 8 / S) {
+      hist.push(JSON.stringify(lay)); fut = []; sl.pts.splice(i + 1, 0, [snap(p[0]), snap(p[1])]); changed(); return; }
+  }
+});
+cv.addEventListener("wheel", e => { e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const [wx, wy] = toW(mx, my), f = Math.exp(-e.deltaY * 0.0015); S = Math.min(80, Math.max(0.5, S * f)); OX = mx - wx * S; OY = my + wy * S; draw(); }, { passive: false });
+function finishDraft(){
+  if (draft && draft.pts.length >= 2) { const l = { id: nextId++, kind: "line", pts: draft.pts, ...lineStyle };
+    hist.push(JSON.stringify(lay)); fut = []; lay.items.push(l); sel = l.id; draft = null; changed(); }
+  else { draft = null; draw(); }
+}
+let spaceDown = false;
+addEventListener("keydown", e => {
+  if (e.target.matches("input,select")) return;
+  const k = e.key.toLowerCase();
+  if (k === " ") { spaceDown = true; e.preventDefault(); }
+  if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); redo(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === "d") { e.preventDefault(); duplicate(); return; }
+  if (k === "escape") { draft = null; setTool("select"); draw(); }
+  if (k === "enter") finishDraft();
+  if (k === "backspace" && draft) { draft.pts.pop(); if (!draft.pts.length) draft = null; draw(); e.preventDefault(); return; }
+  if ((k === "delete" || k === "backspace") && sel != null) { e.preventDefault(); del(); }
+  if (k === "v") setTool("select"); if (k === "l") setTool("line");
+});
+addEventListener("keyup", e => { if (e.key === " ") spaceDown = false; });
+function del(){ hist.push(JSON.stringify(lay)); fut = []; lay.items = lay.items.filter(i => i.id !== sel); sel = null; changed(); }
+function duplicate(){ const it = selItem(); if (!it) return; const c = clone(it); c.id = nextId++;
+  if (c.kind === "box") { c.x += 4; c.y -= 4; } else c.pts = c.pts.map(q => [q[0] + 4, q[1] - 4]);
+  hist.push(JSON.stringify(lay)); fut = []; lay.items.push(c); sel = c.id; changed(); }
+
+function setTool(t){ if (tool === "line" && t !== "line") finishDraft(); tool = t;
+  document.querySelectorAll("#tools button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  cv.style.cursor = t === "select" ? "default" : "crosshair"; hint(); draw(); }
+document.querySelectorAll("#tools button").forEach(b => b.onclick = () => setTool(b.dataset.t));
+function hint(){
+  $("hint").textContent = view !== "2d" ? "Drag to orbit · wheel to zoom"
+    : tool === "line" ? "Click to add points (snaps straight; hold Shift for free angle) · double-click / Enter / right-click to finish · Backspace removes last point · Esc cancels"
+    : tool.startsWith("box") ? "Click on the wall to place the box"
+    : "Click to select · drag to move · drag white dots to bend · double-click a selected line to add a bend · right-click a dot to remove it · Del deletes · Ctrl+D duplicates · wheel zoom · Space+drag pans";
+}
+
+// ================= property panels =================
+function field(parent, label, val, type, onch, opts){
+  const row = document.createElement("div"); row.className = "row";
+  const id = "p" + Math.random().toString(36).slice(2, 8);
+  row.innerHTML = `<label for="${id}">${label}</label>` + (type === "chk" ? `<input type="checkbox" id="${id}" ${val ? "checked" : ""}>`
+    : type === "sel" ? `<select id="${id}">${opts.map(o => `<option value="${o[0]}" ${o[0] === val ? "selected" : ""}>${o[1]}</option>`).join("")}</select>`
+    : `<input type="number" id="${id}" step="${type}" value="${val}">`);
+  parent.appendChild(row);
+  const el = row.querySelector("#" + id);
+  el.addEventListener("change", () => { const v = type === "chk" ? el.checked : type === "sel" ? el.value : parseFloat(el.value); if (type !== "chk" && type !== "sel" && !isFinite(v)) return; onch(v); });
+}
+const setP = (obj, k, min, max, int) => v => { if (typeof v === "number") { if (int) v = Math.round(v); v = Math.min(max ?? 1e9, Math.max(min ?? -1e9, v)); }
+  hist.push(JSON.stringify(lay)); fut = []; obj[k] = v; changed(); };
+function renderProps(){
+  const P = $("props"); P.innerHTML = "";
+  const it = selItem();
+  if (!it) {
+    P.innerHTML = `<div class="empty">Nothing selected. Settings below are used for new conduits.</div>`;
+    lineFields(P, lineStyle, false); return;
+  }
+  if (it.kind === "box") {
+    field(P, "Type", it.type, "sel", v => { hist.push(JSON.stringify(lay)); fut = []; const d = BOX_TYPES[v]; Object.assign(it, { type: v, sign: d.sign, side: d.side }); changed(); },
+      Object.entries(BOX_TYPES).map(([k, d]) => [k, d.name]));
+    field(P, "X", it.x, 0.5, setP(it, "x")); field(P, "Y", it.y, 0.5, setP(it, "y"));
+    field(P, "Width", it.w, 0.5, setP(it, "w", 3, 100)); field(P, "Height", it.h, 0.5, setP(it, "h", 3, 100));
+    field(P, "Depth (out of wall)", it.d, 0.1, setP(it, "d", 0.8, 10));
+    const signOpts = it.type === "junction" ? [["tri", "Triangle"], ["none", "None"]] : it.type === "pullbox" ? [["none", "None"]] : [["rect", "Rectangle"], ["none", "None"]];
+    field(P, "Sign recess", it.sign, "sel", setP(it, "sign"), signOpts);
+    field(P, "Hinge side strip", it.side, "sel", setP(it, "side"), [["none", "None"], ["left", "Left"], ["right", "Right"]]);
+    const ss = signSize(it);
+    if (ss && it.sign !== "none") P.insertAdjacentHTML("beforeend", `<div class="note">Sticker size: <b>${ss[0].toFixed(1)} × ${ss[1].toFixed(1)} mm</b>${it.type === "junction" ? " (triangle)" : ""}, recess 0.4 mm deep.</div>`);
+  } else {
+    lineFields(P, it, true);
+    P.insertAdjacentHTML("beforeend", `<div class="note">${it.pts.length} points · ${it.pts.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - it.pts[i][0], q[1] - it.pts[i][1]), 0).toFixed(1)} mm long</div>`);
+    const b = document.createElement("button"); b.textContent = "Use this style for new conduits"; b.style.width = "100%";
+    b.onclick = () => { for (const k in LINE_DEFAULT) lineStyle[k] = it[k]; b.textContent = "Saved ✓"; }; P.appendChild(b);
+  }
+  const d = document.createElement("div"); d.className = "grid2"; d.style.marginTop = "6px";
+  d.innerHTML = `<button id="dupBtn">Duplicate</button><button class="danger" id="delBtn">Delete</button>`; P.appendChild(d);
+  $("dupBtn").onclick = duplicate; $("delBtn").onclick = del;
+}
+function lineFields(P, o, live){
+  const s = live ? setP : (obj, k, mn, mx, int) => v => { if (typeof v === "number") { if (int) v = Math.round(v); v = Math.min(mx ?? 1e9, Math.max(mn ?? -1e9, v)); } obj[k] = v; };
+  field(P, "Conduits side by side", o.count, 1, s(o, "count", 1, 6, true));
+  field(P, "Spacing (centre)", o.gap, 0.1, s(o, "gap", 0.4, 10));
+  field(P, "Diameter", o.dia, 0.1, s(o, "dia", 0.4, 5));
+  field(P, "Profile", o.profile, "sel", s(o, "profile"), [["round", "Half-round"], ["square", "Square"]]);
+  field(P, "Straps / clamps", o.straps, "chk", s(o, "straps"));
+  field(P, "Strap spacing", o.strapPitch, 0.5, s(o, "strapPitch", 3, 100));
+}
+function renderWall(){
+  const P = $("wallprops"); P.innerHTML = "";
+  field(P, "Wall width", lay.wall.w, 1, v => { hist.push(JSON.stringify(lay)); lay.wall.w = Math.max(10, Math.min(400, v)); changed(); fit(); });
+  field(P, "Wall height", lay.wall.h, 1, v => { hist.push(JSON.stringify(lay)); lay.wall.h = Math.max(10, Math.min(300, v)); changed(); fit(); });
+  field(P, "Backing plate (one piece)", lay.global.backing, "chk", setP(lay.global, "backing"));
+  field(P, "Backing thickness", lay.global.backingT, 0.1, setP(lay.global, "backingT", 0.4, 3));
+  const Q = $("prnprops"); Q.innerHTML = "";
+  field(Q, "Nozzle", lay.global.nozzle, 0.1, setP(lay.global, "nozzle", 0.1, 1.2));
+  field(Q, "Layer height", lay.global.layer, 0.04, setP(lay.global, "layer", 0.04, 0.4));
+  field(Q, "Bed X", lay.global.bedX, 1, setP(lay.global, "bedX", 50, 600));
+  field(Q, "Bed Y", lay.global.bedY, 1, setP(lay.global, "bedY", 50, 600));
+}
+
+// ================= 3D =================
+const v3 = $("v3d");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); v3.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14171c);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 5000);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(-120, 160, 50); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xdde6ff, 0.9); fill.position.set(120, 40, 80); scene.add(fill);
+const mat = new THREE.MeshStandardMaterial({ color: 0x5a616c, roughness: .55, metalness: .2 });
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x9a9da2, roughness: .95 });
+let mesh = null, wallMesh = null, grid = null, view = "2d", current = null, needFit = true;
+function size3(){ const r = $("main").getBoundingClientRect(); renderer.setSize(r.width, r.height); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+(function loop(){ requestAnimationFrame(loop); if (view !== "2d") { controls.update(); renderer.render(scene, camera); } })();
+function show3(){
+  if (!current) return;
+  const m = current.getMesh(), np = m.numProp, pos = new Float32Array(m.triVerts.length * 3), W = lay.wall.w, H = lay.wall.h;
+  for (let i = 0; i < m.triVerts.length; i++) { const v = m.triVerts[i] * np, x = m.vertProperties[v] - W / 2, y = m.vertProperties[v + 1], z = m.vertProperties[v + 2];
+    if (view === "3d") { pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; } else { pos[i * 3] = x; pos[i * 3 + 1] = z; pos[i * 3 + 2] = -(y - H / 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
+  if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); } mesh = new THREE.Mesh(g, mat); scene.add(mesh);
+  if (wallMesh) scene.remove(wallMesh); wallMesh = null;
+  if (grid) scene.remove(grid);
+  if (view === "3d") {
+    if (!lay.global.backing) { wallMesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H), wallMat); wallMesh.position.set(0, H / 2, -0.01); scene.add(wallMesh); }
+    grid = new THREE.GridHelper(Math.ceil(W * 1.3 / 10) * 10, Math.ceil(W * 1.3 / 10), 0x3a4250, 0x262c35);
+  } else { const s = Math.max(lay.global.bedX, lay.global.bedY); grid = new THREE.GridHelper(s, s / 10, 0x555f6e, 0x2a3039); }
+  scene.add(grid);
+  if (needFit) { const r = Math.max(W, H); needFit = false;
+    if (view === "3d") { controls.target.set(0, H / 2, 0); camera.position.set(r * .55, H * 1.1, r * .95); }
+    else { controls.target.set(0, 0, 0); camera.position.set(r * .2, r * 1.2, r * 1.0); } }
+}
+function setView(v){ view = v; needFit = true;
+  $("tab2d").classList.toggle("on", v === "2d"); $("tab3d").classList.toggle("on", v === "3d"); $("tabbed").classList.toggle("on", v === "bed");
+  cv.style.display = v === "2d" ? "block" : "none"; v3.style.display = v === "2d" ? "none" : "block";
+  $("tools").style.visibility = v === "2d" ? "visible" : "hidden";
+  if (v === "2d") resize2d(); else { size3(); show3(); } hint(); }
+$("tab2d").onclick = () => setView("2d"); $("tab3d").onclick = () => setView("3d"); $("tabbed").onclick = () => setView("bed");
+addEventListener("resize", () => view === "2d" ? resize2d() : size3());
+
+// ================= build =================
+let M = null, timer = 0;
+function schedule(){ clearTimeout(timer); timer = setTimeout(rebuild, 250); }
+function rebuild(){
+  if (!M) return;
+  const t = performance.now(); let res;
+  try { res = buildLayout(M, lay); } catch (e) { $("checks").innerHTML = `<li class="warn">Build error: ${e.message}</li>`; return; }
+  current?.delete?.(); current = res.manifold;
+  const I = res.info;
+  if (!current) { $("checks").innerHTML = `<li class="warn">Nothing on the wall yet</li>`; $("stats").innerHTML = ""; return; }
+  $("checks").innerHTML = I.warnings.map(w => `<li class="warn">${w}</li>`).join("") + I.ok.map(w => `<li class="ok">${w}</li>`).join("");
+  $("stats").innerHTML = [
+    [`${I.size[0].toFixed(0)} × ${I.size[1].toFixed(0)}`, "mm on the bed"],
+    [`${I.size[2].toFixed(1)} mm`, "print height"],
+    [`${I.grams.toFixed(1)} g`, "PLA, 100% infill"],
+    [`${I.nBoxes} / ${I.nLines}`, `boxes / runs · ${(I.length / 1000 * 64).toFixed(0)} m of conduit`],
+  ].map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join("");
+  $("code").value = makeCode();
+  if (view !== "2d") show3();
+  console.log(`built in ${(performance.now() - t).toFixed(0)} ms`);
+}
+$("dl").onclick = () => { if (!current) return;
+  dl(new Blob([toBinarySTL(current)], { type: "model/stl" }), `electrical_wall_${lay.wall.w}x${lay.wall.h}.stl`); };
+function dl(blob, name){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+$("savejson").onclick = () => dl(new Blob([JSON.stringify(lay, null, 1)], { type: "application/json" }), `electrical_layout_${Date.now().toString(36)}.json`);
+$("loadjson").onclick = () => $("file").click();
+$("file").onchange = async e => { const f = e.target.files[0]; if (!f) return;
+  try { loadLayout(JSON.parse(await f.text())); } catch { alert("That file is not a layout"); } e.target.value = ""; };
+function loadLayout(v){
+  if (!v || !v.wall || !Array.isArray(v.items)) throw 0;
+  hist.push(JSON.stringify(lay)); fut = [];
+  lay = { wall: v.wall, items: v.items, global: { ...GLOBAL_DEFAULT, ...(v.global || {}) } };
+  lay.items.forEach(i => { i.id = nextId++; if (i.kind === "line") Object.assign(i, { ...LINE_DEFAULT, ...i }); });
+  sel = null; renderWall(); fit(); changed();
+}
+// settings code: ELB-yymm-<compact layout>
+function yymm(){ const d = new Date(); return String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, "0"); }
+function makeCode(){
+  const c = { w: [lay.wall.w, lay.wall.h], g: lay.global, i: lay.items.map(({ id, ...r }) => r) };
+  return `ELB-${yymm()}-` + btoa(unescape(encodeURIComponent(JSON.stringify(c)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+$("copy").onclick = () => { navigator.clipboard?.writeText($("code").value); $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy", 1200); };
+$("load").onclick = () => {
+  try { const m = $("code").value.trim().match(/^ELB-\d{4}-(.*)$/); if (!m) throw 0;
+    const s = m[1].replace(/-/g, "+").replace(/_/g, "/");
+    const c = JSON.parse(decodeURIComponent(escape(atob(s + "===".slice((s.length + 3) % 4)))));
+    loadLayout({ wall: { w: c.w[0], h: c.w[1] }, global: c.g, items: c.i });
+  } catch { alert("That settings code could not be read"); }
+};
+
+// ================= start =================
+try { const s = JSON.parse(localStorage.getItem("elb-layout")); if (s?.wall && s.items?.length) { lay = s; lay.global = { ...GLOBAL_DEFAULT, ...(s.global || {}) }; } } catch {}
+lay.items.forEach(i => i.id = nextId++);
+renderWall(); renderProps(); resize2d(); fit(); hint();
+Module().then(w => { w.setup(); M = w; rebuild(); })
+  .catch(e => { $("checks").innerHTML = `<li class="warn">Could not load the geometry engine (needs internet): ${e.message}</li>`; });
+</script>
+</body>
+</html>

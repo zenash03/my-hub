@@ -18,7 +18,7 @@ export default function ToolPage() {
         {/* SettingsPanel goes here in Phase 3 */}
       </div>
       {tool.type === "embed" ? (
-        <iframe className="tool-frame" title={tool.name} src={`${import.meta.env.BASE_URL}${tool.file.replace(/^\//, "")}`} />
+        <iframe className="tool-frame" title={tool.name} allow="clipboard-write" src={`${import.meta.env.BASE_URL}${tool.file.replace(/^\//, "")}`} />
       ) : (
         <Suspense fallback={<p className="empty">Loading…</p>}><Component /></Suspense>
       )}
