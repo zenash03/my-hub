@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { carcass, cellOrigin, drawer, drawerOk, drawerPrint, params, xf } from "./geometry.js";
 import { saveBlob, stlBytes, zip } from "../_shared/files.js";
+import { mergeSettings, useToolHandle } from "../../settings/toolHandle.js";
 import "./cabinet.css";
 
 export const defaults = {
@@ -27,12 +28,18 @@ function geo(arr) {
   g.computeVertexNormals(); return g;
 }
 
-export default function Cabinet({ initialSettings }) {
+export default function Cabinet({ initialSettings, onHandle }) {
   const [s, setS] = useState(() => ({ ...defaults, ...initialSettings }));
   const [pulled, setPulled] = useState({});
   const canvasRef = useRef(null);
   const three = useRef(null); // { renderer, scene, cam, grp, cam state, drawerMeshes }
   const lastFit = useRef(null);
+
+  useToolHandle(onHandle, () => s, (saved) => {
+    const next = mergeSettings(defaults, saved);
+    next.cells = resizeCells(next.cells, count(next.R), count(next.C));
+    setS(next); setPulled({});
+  });
 
   const p = useMemo(() => params(s), [s]);
   const ok = drawerOk(p);

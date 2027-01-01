@@ -8,6 +8,7 @@ import opentype from "opentype.js";
 import JSZip from "jszip";
 import { CATS, createFontKit, safe, stl, toS } from "./geometry.js";
 import { saveBlob } from "../_shared/files.js";
+import { mergeSettings, useToolHandle } from "../../settings/toolHandle.js";
 import "./font.css";
 
 export const defaults = {
@@ -19,7 +20,7 @@ export const defaults = {
 
 const SAMPLE_URL = "https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.0.8/files/roboto-latin-700-normal.woff";
 
-export default function FontStl({ initialSettings }) {
+export default function FontStl({ initialSettings, onHandle }) {
   const [f, setF] = useState(() => ({ ...defaults, ...initialSettings }));
   const [df, setDf] = useState(f); // settings after the original's 200 ms debounce
   const [font, setFontObj] = useState(null);
@@ -34,6 +35,12 @@ export default function FontStl({ initialSettings }) {
   const [busy, setBusy] = useState(false);
   const canvasRef = useRef(null);
   const three = useRef(null);
+
+  // The font file is too big to save, so only its name is kept as a reminder.
+  useToolHandle(onHandle, () => ({ ...f, font: fontName }), (saved) => {
+    setF(mergeSettings(defaults, saved));
+    return saved.font && saved.font !== fontName ? `Font files aren't saved, so load "${saved.font}" again.` : "";
+  });
 
   useEffect(() => { const t = setTimeout(() => setDf(f), 200); return () => clearTimeout(t); }, [f]);
 
