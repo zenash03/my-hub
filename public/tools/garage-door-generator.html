@@ -337,8 +337,15 @@ $("load").onclick = () => {
   } catch { $("status").textContent = "That settings code could not be read"; }
 };
 writeUI(); markPreset();
+// Hub settings bridge (see _bridge.js)
+window.hubGetSettings = () => Object.fromEntries(Object.keys(DEFAULTS).map(k => [k, P[k]]));
+window.hubApplySettings = v => {
+  P = { ...DEFAULTS }; for (const k in DEFAULTS) if (typeof v[k] === typeof DEFAULTS[k]) P[k] = v[k];
+  presetKey = null; writeUI(); markPreset(); rebuild(true);
+};
 Module().then(w => { w.setup(); M = w; rebuild(true); })
   .catch(e => $("status").textContent = "Could not load the geometry engine (needs internet): " + e.message);
 </script>
+<script src="./_bridge.js"></script>
 </body>
 </html>

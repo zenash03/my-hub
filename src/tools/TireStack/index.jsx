@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { params, rng, tireGeo } from "./geometry.js";
 import { saveBlob, stlBytes, zip } from "../_shared/files.js";
+import { mergeSettings, useToolHandle } from "../../settings/toolHandle.js";
 import "./tire.css";
 
 export const defaults = {
@@ -24,11 +25,13 @@ function fitColors(colors, n) {
   return c;
 }
 
-export default function TireStack({ initialSettings }) {
+export default function TireStack({ initialSettings, onHandle }) {
   const [s, setS] = useState(() => ({ ...defaults, ...initialSettings }));
   const canvasRef = useRef(null);
   const three = useRef(null);
   const lastFit = useRef(null);
+
+  useToolHandle(onHandle, () => s, (saved) => setS(mergeSettings(defaults, saved)));
 
   const p = useMemo(() => params(s), [s]);
   const colors = fitColors(s.colors, p.n);

@@ -698,8 +698,12 @@ $("load").onclick = () => {
 try { const s = JSON.parse(localStorage.getItem("elb-layout")); if (s?.wall && s.items?.length) { lay = s; lay.global = { ...GLOBAL_DEFAULT, ...(s.global || {}) }; } } catch {}
 lay.items.forEach(i => i.id = nextId++);
 renderWall(); renderProps(); resize2d(); fit(); hint();
+// Hub settings bridge (see _bridge.js)
+window.hubGetSettings = () => ({ wall: lay.wall, global: lay.global, items: lay.items.map(({ id, ...r }) => r) });
+window.hubApplySettings = loadLayout;
 Module().then(w => { w.setup(); M = w; rebuild(); })
   .catch(e => { $("checks").innerHTML = `<li class="warn">Could not load the geometry engine (needs internet): ${e.message}</li>`; });
 </script>
+<script src="./_bridge.js"></script>
 </body>
 </html>

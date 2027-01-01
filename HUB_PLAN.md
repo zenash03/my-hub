@@ -46,6 +46,8 @@ my-hub/
 │  ├─ settings/
 │  │  ├─ codec.js             # settings <-> export code (compress + base64url)
 │  │  ├─ ids.js               # Settings ID parse/format/next-ID logic
+│  │  ├─ store.js             # presets/ + this browser's saved settings, ID/code lookup
+│  │  ├─ toolHandle.js        # get/apply hook for React tools
 │  │  └─ bridge.js            # postMessage bridge to embedded iframes
 │  ├─ components/             # ToolCard, SettingsPanel, Layout...
 │  └─ pages/
@@ -110,7 +112,7 @@ Presets are committed to the repo, so they're never lost and work on any device.
 - Lets me use or share a setting immediately, before it's saved into `presets/`.
 
 ### UI (SettingsPanel on every tool page)
-- **Save settings**: reads current values, shows the export code + the **suggested next free ID** (computed from `presets/<MODULE>.json` for current YYMM), with a copy button and an optional name field.
+- **Save settings**: reads current values, stores them in this browser (localStorage) under the **next free ID** (from `presets/<MODULE>.json` + this browser, for current YYMM) with an optional name, then shows the export code with copy buttons.
 - **Load settings**: one input that accepts either a Settings ID (`MGT-2612-003`) or an export code (`MGT:...`), then applies it to the tool.
 - Global **Settings page**: type any ID → jumps to the right tool and applies it.
 
@@ -129,7 +131,12 @@ When importing an HTML file, add one line before `</body>`:
 ```html
 <script src="./_bridge.js"></script>
 ```
-`_bridge.js` needs a per-tool adapter that knows how to read/write that tool's inputs. Default approach: collect all `input`, `select`, `textarea` elements with an `id` (or `name`) into an object, and set them back + dispatch `input`/`change` events. If a tool keeps state in JS variables instead, add a small custom `window.hubGetSettings()` / `window.hubApplySettings(s)` to that file and the bridge prefers those when present.
+and define two functions in the tool's own script, where they can reach its state:
+```js
+window.hubGetSettings = () => ({ ... });      // everything needed to rebuild the design, as plain JSON
+window.hubApplySettings = (settings) => { ... }; // set it back and redraw; throw if unusable
+```
+The Hub's Save and Load buttons stay disabled for a tool without these. React tools call `useToolHandle(onHandle, get, apply)` from `src/settings/toolHandle.js` instead.
 
 **Do not change the tool's own logic or look** when adding the bridge.
 

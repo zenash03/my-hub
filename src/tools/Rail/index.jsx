@@ -4,14 +4,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MAX, build, dims, normal, ok, params, presetSettings, toSTL } from "./geometry.js";
 import { saveBlob } from "../_shared/files.js";
+import { mergeSettings, useToolHandle } from "../../settings/toolHandle.js";
 import "./rail.css";
 
 export const defaults = { preset: "v1", ...presetSettings("v1") };
 
-export default function Rail({ initialSettings }) {
+export default function Rail({ initialSettings, onHandle }) {
   const [s, setS] = useState(() => ({ ...defaults, ...initialSettings }));
   const canvasRef = useRef(null);
   const view = useRef({ yaw: -0.5, pit: 0.9, zoom: 1 });
+
+  useToolHandle(onHandle, () => s, (saved) => setS(mergeSettings(defaults, saved)));
 
   const P = useMemo(() => params(s), [s]);
   const mesh = useMemo(() => build(P), [P]);
